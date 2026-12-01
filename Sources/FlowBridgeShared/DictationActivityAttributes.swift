@@ -33,9 +33,12 @@ public struct DictationActivityAttributes: ActivityAttributes, Sendable {
     }
 
     public var sessionID: UUID
+    /// Riunione (il sentiero) o dettatura (la nuvoletta): non cambia durante la sessione.
+    public var isMeeting: Bool
 
-    public init(sessionID: UUID) {
+    public init(sessionID: UUID, isMeeting: Bool = false) {
         self.sessionID = sessionID
+        self.isMeeting = isMeeting
     }
 }
 #endif
