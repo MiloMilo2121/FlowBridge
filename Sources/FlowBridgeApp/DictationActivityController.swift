@@ -33,7 +33,7 @@ final class DictationActivityController {
     /// must abort rather than record into a session the system will tear
     /// down.
     @discardableResult
-    func start(sessionID: UUID, startedAt: Date, isMeeting: Bool = false) -> Bool {
+    func start(sessionID: UUID, startedAt: Date, isMeeting: Bool) -> Bool {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
         end(immediately: true)
 

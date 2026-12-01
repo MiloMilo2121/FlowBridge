@@ -249,7 +249,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             lastActivityPushAt = .distantPast
             // The Live Activity goes up first: background starts via
             // AudioRecordingIntent require a visible activity to keep audio.
-            let activityStarted = activityController.start(sessionID: sessionID, startedAt: startedAt)
+            let activityStarted = activityController.start(sessionID: sessionID, startedAt: startedAt, isMeeting: mode == .meeting)
             if requiresActivity, !activityStarted {
                 throw FlowBridgeError.liveActivityUnavailable
             }
