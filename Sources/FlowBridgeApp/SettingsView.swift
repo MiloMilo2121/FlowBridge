@@ -7,34 +7,36 @@ struct SettingsView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
-                    Text("Impostazioni").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
-                        .padding(.top, Carta.Spazio.s4)
-                    if !coordinator.unrecoveredDictations.isEmpty {
-                        NavigationLink { UnrecoveredDictationsView() } label: {
-                            HStack {
-                                DisegnoView(nome: "attenzione").frame(width: 18, height: 18)
-                                Text("Registrazioni da trascrivere").font(.titolo(Carta.Testo.base))
-                                Spacer()
-                                Text("\(coordinator.unrecoveredDictations.count)").font(.mono(Carta.Testo.s))
-                            }
-                            .foregroundStyle(Carta.inchiostro)
-                            .scheda()
+        ScrollView {
+            VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
+                Text("Impostazioni").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
+                if !coordinator.unrecoveredDictations.isEmpty {
+                    NavigationLink { UnrecoveredDictationsView() } label: {
+                        HStack {
+                            DisegnoView(nome: "attenzione").frame(width: 18, height: 18)
+                            Text("Registrazioni da trascrivere").font(.titolo(Carta.Testo.base))
+                            Spacer()
+                            Text("\(coordinator.unrecoveredDictations.count)").font(.mono(Carta.Testo.s))
                         }
+                        .foregroundStyle(Carta.inchiostro)
+                        .scheda()
                     }
+                }
+                // Le chiavi stanno in fondo: si incollano una volta e non si guardano piu'.
+                VStack(alignment: .leading, spacing: Carta.Spazio.s4) {
+                    Maiuscoletto(testo: "Avanzate")
                     CampoChiave(titolo: "Dettatura", fornitore: "AssemblyAI, server in UE", chiave: .dictation)
                     CampoChiave(titolo: "Riunioni", fornitore: "ElevenLabs Scribe v3", chiave: .meetings)
                     Text("Le chiavi restano nel portachiavi di questo iPhone.")
                         .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
-                .padding(Carta.Spazio.s5)
+                .padding(.top, Carta.Spazio.s8)
             }
-            .suCarta()
-            .toolbar(.hidden, for: .navigationBar)
-            .onAppear { coordinator.refreshUnrecoveredDictations() }
+            .padding(Carta.Spazio.s5)
         }
+        .suCarta()
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { coordinator.refreshUnrecoveredDictations() }
     }
 }
 

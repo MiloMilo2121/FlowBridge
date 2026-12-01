@@ -1,75 +1,79 @@
 import FlowBridgeShared
 import SwiftUI
 
-/// Le schede in basso: Oggi, Riunioni, Diario, Impostazioni. Mentre una
-/// riunione registra, la registrazione copre tutto lo schermo.
+/// Una schermata sola, la Home: si registra, si vedono le riunioni di oggi e le ultime
+/// dettature, e da li' gli elenchi completi e le impostazioni. Mentre una riunione registra,
+/// la registrazione copre tutto lo schermo.
 struct ContentView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
     @State private var entries: [TranscriptHistoryStore.Entry] = []
 
     var body: some View {
-        TabView {
-            Tab("Oggi", systemImage: "calendar") { OggiView(entries: entries) }
-            Tab("Riunioni", systemImage: "waveform") { RiunioniView(entries: entries.filter(\.record.isMeeting)) }
-            Tab("Diario", systemImage: "book") { DiarioView(entries: entries.filter { !$0.record.isMeeting }) }
-            Tab("Impostazioni", systemImage: "gearshape") { SettingsView() }
-        }
-        .tint(Carta.accento)
-        .task(id: coordinator.historyRevision) {
-            entries = await coordinator.history?.all() ?? []
-        }
-        .fullScreenCover(isPresented: .constant(coordinator.activeMode == .meeting)) {
-            RegistrandoView().environmentObject(coordinator)
-        }
+        NavigationStack { OggiView(entries: entries) }
+            .tint(Carta.accento)
+            .task(id: coordinator.historyRevision) {
+                entries = await coordinator.history?.all() ?? []
+            }
+            .fullScreenCover(isPresented: .constant(coordinator.activeMode == .meeting)) {
+                RegistrandoView().environmentObject(coordinator)
+            }
     }
 }
 
 struct OggiView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
     let entries: [TranscriptHistoryStore.Entry]
+    private static let dettatureInHome = 5
 
+    private var riunioni: [TranscriptHistoryStore.Entry] { entries.filter(\.record.isMeeting) }
+    private var dettature: [TranscriptHistoryStore.Entry] { entries.filter { !$0.record.isMeeting } }
     private var oggi: [TranscriptRecord] {
-        entries.map(\.record).filter { $0.isMeeting && Calendar.current.isDateInToday($0.createdAt) }
-    }
-
-    private var dettature: [TranscriptRecord] {
-        Array(entries.map(\.record).filter { !$0.isMeeting }.prefix(5))
+        riunioni.map(\.record).filter { Calendar.current.isDateInToday($0.createdAt) }
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
-                    intestazione
-                    registra
-                    sezione("Riunioni di oggi") {
-                        if oggi.isEmpty {
-                            Vuoto(frase: "Premi Registra quando inizia una riunione.")
-                        } else {
-                            ForEach(oggi) { r in
-                                NavigationLink { RiunioneView(record: r) } label: { RigaRiunione(record: r) }
-                            }
-                        }
-                    }
-                    sezione("Ultime dettature") {
-                        if dettature.isEmpty {
-                            Vuoto(frase: "Tieni premuto il tasto Azione per dettare.")
-                        } else {
-                            ForEach(dettature) { RigaDettatura(record: $0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
+                intestazione
+                registra
+                sezione("Riunioni di oggi", tutte: "Riunioni · \(riunioni.count)") {
+                    RiunioniView(entries: riunioni)
+                } contenuto: {
+                    if oggi.isEmpty {
+                        Vuoto(frase: "Premi Registra quando inizia una riunione.")
+                    } else {
+                        ForEach(oggi) { r in
+                            NavigationLink { RiunioneView(record: r) } label: { RigaRiunione(record: r) }
                         }
                     }
                 }
-                .padding(Carta.Spazio.s5)
+                sezione("Ultime dettature", tutte: "Dettature · \(dettature.count)") {
+                    DettatureView(entries: dettature)
+                } contenuto: {
+                    if dettature.isEmpty {
+                        Vuoto(frase: "Tieni premuto il tasto Azione per dettare.")
+                    } else {
+                        ForEach(dettature.prefix(Self.dettatureInHome).map(\.record)) { RigaDettatura(record: $0) }
+                    }
+                }
             }
-            .suCarta()
-            .toolbar(.hidden, for: .navigationBar)
+            .padding(Carta.Spazio.s5)
         }
+        .suCarta()
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private var intestazione: some View {
-        VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
-            Text("Oggi").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
-            Maiuscoletto(testo: Date().formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "it_IT"))))
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
+                Text("Oggi").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
+                Maiuscoletto(testo: Date().formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "it_IT"))))
+            }
+            Spacer()
+            NavigationLink { SettingsView() } label: {
+                Text("Impostazioni").font(.titolo(Carta.Testo.s)).foregroundStyle(Carta.inchiostro)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
         }
         .padding(.top, Carta.Spazio.s4)
     }
@@ -79,13 +83,13 @@ struct OggiView: View {
             Button {
                 Task { await coordinator.toggleMeeting() }
             } label: {
-                HStack(spacing: Carta.Spazio.s3) {
-                    DisegnoView(nome: "sentiero").frame(width: 28, height: 28)
-                    Text("Registra riunione")
+                VStack(spacing: Carta.Spazio.s2) {
+                    DisegnoView(nome: "sentiero").frame(width: 64, height: 64)
+                    Text("Registra").font(.titolo(Carta.Testo.l))
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 120)
             }
-            .buttonStyle(StilePieno())
+            .buttonStyle(StileRegistra())
             .disabled(!coordinator.state.isSettled)
             .accessibilityHint("Registra la riunione fino a due ore, anche a schermo bloccato")
 
@@ -96,9 +100,11 @@ struct OggiView: View {
                 NavigationLink { UnrecoveredDictationsView() } label: {
                     HStack(spacing: Carta.Spazio.s2) {
                         DisegnoView(nome: "attenzione").frame(width: 16, height: 16)
-                        Text("\(coordinator.unrecoveredDictations.count) registrazioni da trascrivere")
+                        let n = coordinator.unrecoveredDictations.count
+                        Text(n == 1 ? "1 registrazione da trascrivere" : "\(n) registrazioni da trascrivere")
                     }
                     .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.inchiostro)
+                    .frame(minHeight: 44)
                 }
             }
         }
@@ -109,11 +115,33 @@ struct OggiView: View {
         return Carta.noteTesto
     }
 
-    private func sezione<Contenuto: View>(_ titolo: String, @ViewBuilder _ contenuto: () -> Contenuto) -> some View {
+    private func sezione<Elenco: View, Contenuto: View>(
+        _ titolo: String, tutte: String,
+        @ViewBuilder elenco: () -> Elenco,
+        @ViewBuilder contenuto: () -> Contenuto
+    ) -> some View {
         VStack(alignment: .leading, spacing: Carta.Spazio.s3) {
-            Maiuscoletto(testo: titolo)
+            HStack {
+                Maiuscoletto(testo: titolo)
+                Spacer()
+                NavigationLink(destination: elenco()) {
+                    Text("\(tutte) →").font(.mono(Carta.Testo.etichetta)).foregroundStyle(Carta.inchiostro)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+            }
             VStack(spacing: Carta.Spazio.s2) { contenuto() }
         }
+    }
+}
+
+/// «Registra»: il blocco pieno in cima alla Home.
+private struct StileRegistra: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Carta.suAccento)
+            .background(configuration.isPressed ? Carta.accentoPremuto : Carta.accento,
+                        in: RoundedRectangle(cornerRadius: Carta.Raggio.l, style: .continuous))
+            .ombra(Carta.ombraPulsante)
     }
 }
 

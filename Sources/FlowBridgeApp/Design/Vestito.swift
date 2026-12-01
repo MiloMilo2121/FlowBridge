@@ -72,10 +72,16 @@ struct StilePieno: ButtonStyle {
 /// «Copia» che per un attimo diventa «Copiato» con la spunta: si vede che e' andata.
 struct PulsanteCopia: View {
     let testo: String
+    /// Pieno e largo nel dettaglio di una riunione, dove Copia e' l'azione principale.
+    var pieno = false
     @State private var fatto = false
     private static let durata: Duration = .seconds(1.6)
 
     var body: some View {
+        if pieno { bottone.buttonStyle(StilePieno()) } else { bottone.buttonStyle(StilePillola()) }
+    }
+
+    private var bottone: some View {
         Button {
             UIPasteboard.general.string = testo
             HapticPlayer.transcriptReady()
@@ -90,8 +96,8 @@ struct PulsanteCopia: View {
                 if fatto { DisegnoView(nome: "spunta").frame(width: 14, height: 14) }
                 Text(fatto ? "Copiato" : "Copia")
             }
+            .frame(maxWidth: pieno ? .infinity : nil)
         }
-        .buttonStyle(StilePillola())
     }
 }
 
