@@ -40,7 +40,6 @@ public enum FlowBridgeConstants {
     public static let cloudRequestTimeoutSeconds: TimeInterval = 10 * 60
     /// Keychain identifiers for the provider API key (never UserDefaults).
     public static let cloudKeychainService = "com.marcomilanello.flowbridge.cloud"
-    public static let cloudKeychainAccount = "providerAPIKey"
 
     /// Minimum interval between Live Activity content updates while
     /// streaming; intermediate snapshots are dropped (the next one lands).

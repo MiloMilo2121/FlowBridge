@@ -2,21 +2,27 @@ import AVFoundation
 import FlowBridgeShared
 import Foundation
 
-/// The only transcription engine: audio is captured locally into the
-/// crash-safe AAC file (`AudioSafetyBuffer`) and uploaded once, on stop — no
-/// streaming partials. If the upload fails the file is kept, so the next
-/// launch re-transcribes it and a dictation is never lost.
-///
-/// Provider: ElevenLabs Scribe (best independent Italian WER; configure EU
-/// Data Residency + Zero Retention on the account, and sign the DPA). The
-/// API key lives in the Keychain.
+/// Records into the crash-safe AAC file (`AudioSafetyBuffer`) and transcribes
+/// in the cloud. A meeting is uploaded on stop to ElevenLabs Scribe; a
+/// dictation is also streamed live to AssemblyAI (EU), so the text is ready
+/// at release. On any failure the file stays and the next launch retries it.
 actor CloudEngine {
+    enum Mode: Sendable {
+        case meeting
+        case dictation
+    }
+
+    /// Seconds to wait for AssemblyAI after release before giving up.
+    private static let dictationFinishSeconds: TimeInterval = 10
+
     private var audioEngine: AVAudioEngine?
     private var safetyBuffer: AudioSafetyBuffer?
     private var encoder: AACEncoder?
     private var safetyFlushTask: Task<Void, Never>?
     private var recordingFileURL: URL?
     private var liveSessionID: UUID?
+    private var mode = Mode.meeting
+    private var streaming: Streaming?
     private let sampleAccumulator = CloudSampleAccumulator()
 
     func transcribe(recording: RecordedAudio, source: TranscriptRecord.Source) async throws -> TranscriptRecord {
@@ -29,12 +35,13 @@ actor CloudEngine {
         )
     }
 
-    func startLiveTranscription(sessionID: UUID) async throws {
+    func startLiveTranscription(sessionID: UUID, mode: Mode) async throws {
         guard audioEngine == nil else {
             throw FlowBridgeError.alreadyRecording
         }
         // No key check here: without one the recording still happens and the file
         // is kept for a later upload, so a meeting is never refused.
+        self.mode = mode
 
         let liveStore = try LiveTranscriptStore()
         liveSessionID = sessionID
@@ -43,7 +50,7 @@ actor CloudEngine {
                 sessionID: sessionID,
                 sequence: 1,
                 text: "",
-                previewText: "Cloud dictation — transcript arrives when you stop.",
+                previewText: "",
                 isRecording: true,
                 isFinal: false
             )
@@ -76,10 +83,19 @@ actor CloudEngine {
             }
         }
 
+        // The session opens while the user speaks: the handshake costs nothing at release.
+        let live = mode == .dictation ? KeychainStore.load(.dictation).map { Streaming(chiave: $0, termini: []) } : nil
+        let resampler = try live.map { _ in try PCM16Resampler(from: format) }
+        live?.apri()
+        streaming = live
+
         let accumulator = sampleAccumulator
-        input.installTap(onBus: 0, bufferSize: 4_096, format: format) { pcmBuffer, _ in
+        input.installTap(onBus: 0, bufferSize: 1_024, format: format) { pcmBuffer, _ in
             if let channel = pcmBuffer.floatChannelData?.pointee {
                 accumulator.append(UnsafeBufferPointer(start: channel, count: Int(pcmBuffer.frameLength)))
+            }
+            if let live, let pcm = resampler?.convert(pcmBuffer) {
+                live.accoda(pcm: pcm)
             }
         }
 
@@ -112,15 +128,22 @@ actor CloudEngine {
         recordingFileURL = nil
 
         let liveStore = try LiveTranscriptStore()
+        let live = streaming
+        streaming = nil
         do {
-            let text = try await upload(fileURL: fileURL)
+            let text: String
+            if let live {
+                text = try await finishStreaming(live)
+            } else {
+                text = try await upload(fileURL: fileURL)
+            }
             liveStore.writeFinal(sessionID: sessionID, text: text)
             try? FileManager.default.removeItem(at: fileURL)
             return TranscriptRecord(
                 text: text,
                 language: Locale.current.language.languageCode?.identifier ?? "und",
                 audioDuration: duration,
-                source: .microphone
+                source: mode == .meeting ? .meeting : .microphone
             )
         } catch {
             // Upload failed (offline, key revoked, provider down): the file
@@ -133,6 +156,8 @@ actor CloudEngine {
 
     func unload() async {
         stopCapture()
+        streaming?.annulla()
+        streaming = nil
         // Let the flush in progress land first: frames must reach the file in order.
         safetyFlushTask?.cancel()
         await safetyFlushTask?.value
@@ -155,6 +180,19 @@ actor CloudEngine {
         try await buffer.append(await encoder.encode(sampleAccumulator.drain(), endOfStream: true))
     }
 
+    // scorciatoia: a dictation that fails here is retried later by the Scribe
+    // upload, not by AssemblyAI; the team pipeline replaces both.
+    private func finishStreaming(_ live: Streaming) async throws -> String {
+        switch await live.concludi(entro: Self.dictationFinishSeconds) {
+        case .success(let text):
+            let normalized = DictationTextNormalizer.normalize(text)
+            guard !normalized.isEmpty else { throw FlowBridgeError.emptyTranscript }
+            return normalized
+        case .failure(let error):
+            throw FlowBridgeError.transcriptionFailed(error.description)
+        }
+    }
+
     private func stopCapture() {
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine?.stop()
@@ -165,7 +203,7 @@ actor CloudEngine {
     // MARK: - Upload
 
     private func upload(fileURL: URL) async throws -> String {
-        guard let apiKey = KeychainStore.loadCloudAPIKey() else {
+        guard let apiKey = KeychainStore.load(.meetings) else {
             throw FlowBridgeError.transcriptionFailed("No cloud API key is configured.")
         }
         guard let endpoint = URL(string: FlowBridgeConstants.cloudSpeechToTextURL) else {
@@ -266,5 +304,40 @@ private final class CloudSampleAccumulator: @unchecked Sendable {
         samples.removeAll(keepingCapacity: false)
         samples.reserveCapacity(reservedCapacity)
         lock.unlock()
+    }
+}
+
+/// Turns microphone buffers into the 16 kHz Int16 mono PCM AssemblyAI expects.
+/// Runs on the audio thread, one buffer at a time.
+private final class PCM16Resampler: @unchecked Sendable {
+    private let converter: AVAudioConverter
+    private let output: AVAudioFormat
+
+    init(from input: AVAudioFormat) throws {
+        guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000,
+                                         channels: 1, interleaved: true),
+              let converter = AVAudioConverter(from: input, to: output) else {
+            throw FlowBridgeError.recorderFailed("Audio conversion for dictation unavailable.")
+        }
+        self.output = output
+        self.converter = converter
+    }
+
+    func convert(_ buffer: AVAudioPCMBuffer) -> Data? {
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * output.sampleRate / buffer.format.sampleRate) + 16
+        guard let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return nil }
+        var fed = false
+        var error: NSError?
+        converter.convert(to: converted, error: &error) { _, status in
+            if fed {
+                status.pointee = .noDataNow
+                return nil
+            }
+            fed = true
+            status.pointee = .haveData
+            return buffer
+        }
+        guard error == nil, converted.frameLength > 0 else { return nil }
+        return Streaming.pcm16(converted)
     }
 }

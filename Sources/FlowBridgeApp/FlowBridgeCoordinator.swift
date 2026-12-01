@@ -32,6 +32,8 @@ final class FlowBridgeCoordinator: ObservableObject {
     @Published private(set) var lastTranscript: TranscriptRecord?
     @Published private(set) var statusMessage: String?
     @Published private(set) var recordingElapsed: TimeInterval?
+    /// Which flow is recording or transcribing, nil when idle.
+    @Published private(set) var activeMode: CloudEngine.Mode?
     /// Safety-buffer recordings automatic recovery gave up on; listed in
     /// Settings so the audio is never stranded on disk.
     @Published private(set) var unrecoveredDictations: [AudioSafetyBuffer.PendingRecording] = []
@@ -47,6 +49,8 @@ final class FlowBridgeCoordinator: ObservableObject {
     private var liveSnapshotObserver: DarwinNotificationObserver?
     private var lastActivityPreview = ""
     private var lastActivityPushAt = Date.distantPast
+    /// Bumped whenever history changes, so lists reload.
+    @Published private(set) var historyRevision = 0
 
     init() {
         // Handlers go in here, not in `bootstrap()`: an intent can be the
@@ -67,6 +71,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         historyStore = try? TranscriptHistoryStore()
         pendingCommandStore = try? PendingCommandStore()
         lastTranscript = transcriptStore?.latest()
+        historyRevision += 1
         await recoverInterruptedDictationIfNeeded()
         // Observers come up only after recovery so a user trigger that fires
         // mid-recovery is deferred (see consumePendingCommand), not raced.
@@ -137,7 +142,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             throw FlowBridgeError.liveActivityUnavailable
         }
 
-        await startRecording(requestPermission: false, requiresActivity: true)
+        await startRecording(.dictation, requestPermission: false, requiresActivity: true)
 
         guard case .recording = state else {
             throw FlowBridgeError.recorderFailed(statusMessage ?? "Background start failed.")
@@ -189,14 +194,24 @@ final class FlowBridgeCoordinator: ObservableObject {
         }
     }
 
+    /// Action Button, intents and the keyboard: start or stop a dictation.
     func toggleRecording() async {
+        await toggle(.dictation)
+    }
+
+    /// The Record button in the app: start or stop a meeting.
+    func toggleMeeting() async {
+        await toggle(.meeting)
+    }
+
+    private func toggle(_ mode: CloudEngine.Mode) async {
         switch state {
         case .recording:
             await stopRecordingAndTranscribe()
         case .starting, .transcribing:
             break
         case .idle, .ready, .failed:
-            await startRecording()
+            await startRecording(mode)
         }
     }
 
@@ -206,21 +221,16 @@ final class FlowBridgeCoordinator: ObservableObject {
 
     var history: TranscriptHistoryStore? { historyStore }
 
-    func copyLastTranscript() async {
-        guard let text = lastTranscript?.text else { return }
-        UIPasteboard.general.string = text
-        HapticPlayer.transcriptReady()
-    }
-
     /// - Parameter requiresActivity: background starts only. Without a
     ///   visible Live Activity the system tears the audio down, so a refused
     ///   activity request fails the start.
-    private func startRecording(requestPermission: Bool = true, requiresActivity: Bool = false) async {
+    private func startRecording(_ mode: CloudEngine.Mode, requestPermission: Bool = true, requiresActivity: Bool = false) async {
         // Only a settled coordinator may start: during recording or
         // transcription (including recovery) a start would overwrite the
         // state of the work in flight.
         guard state.isSettled else { return }
         state = .starting
+        activeMode = mode
         let startedAt = Date()
         let sessionID = UUID()
         do {
@@ -243,7 +253,7 @@ final class FlowBridgeCoordinator: ObservableObject {
                 throw FlowBridgeError.liveActivityUnavailable
             }
             do {
-                try await transcriber.startLiveTranscription(sessionID: sessionID)
+                try await transcriber.startLiveTranscription(sessionID: sessionID, mode: mode)
             } catch let error as FlowBridgeError {
                 throw error
             } catch {
@@ -251,13 +261,14 @@ final class FlowBridgeCoordinator: ObservableObject {
             }
 
             state = .recording(startedAt: startedAt)
-            statusMessage = "Recording — audio is uploaded when you stop"
+            statusMessage = nil
             startElapsedTimer(from: startedAt)
             startMaxDurationTimer()
             HapticPlayer.listeningStarted()
             UIAccessibility.post(notification: .announcement, argument: "Listening")
         } catch {
             activityController.end(immediately: true)
+            activeMode = nil
             fail(error)
             await transcriber.unload()
         }
@@ -287,11 +298,17 @@ final class FlowBridgeCoordinator: ObservableObject {
 
             let record = try await transcriber.stopLiveTranscription(duration: duration)
             try? await historyStore?.add(record)
-            try transcriptStore?.save(record)
-            lastTranscript = record
-            UIPasteboard.general.string = record.text
+            if record.source == .meeting {
+                statusMessage = "Riunione trascritta"
+            } else {
+                // Only dictations go to the clipboard and the keyboard.
+                try transcriptStore?.save(record)
+                lastTranscript = record
+                UIPasteboard.general.string = record.text
+                statusMessage = "Copiato"
+            }
             state = .ready
-            statusMessage = "Clipboard updated"
+            historyRevision += 1
             activityController.finish(transcriptPreview: record.text, startedAt: recordingStartedAt)
             HapticPlayer.transcriptReady()
             UIAccessibility.post(notification: .announcement, argument: "Transcript ready")
@@ -299,6 +316,8 @@ final class FlowBridgeCoordinator: ObservableObject {
             activityController.finish(transcriptPreview: "", startedAt: recordingStartedAt, failed: true)
             fail(error)
         }
+        activeMode = nil
+        refreshUnrecoveredDictations()
 
         // Queued-audio work (share extension) that arrived while this
         // transcription ran was left in the store: drain it now that the
@@ -352,6 +371,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             let recording = RecordedAudio(url: url, duration: duration)
             let record = try await transcriber.transcribe(recording: recording, source: .sharedAudio)
             try? await historyStore?.add(record)
+            historyRevision += 1
             try transcriptStore?.save(record)
             try? QueuedAudioStore.clear(removeFile: true)
             lastTranscript = record
@@ -421,6 +441,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             let audio = RecordedAudio(url: recording.url, duration: recording.duration)
             let record = try await transcriber.transcribe(recording: audio, source: .recovered)
             try? await historyStore?.add(record)
+            historyRevision += 1
             try transcriptStore?.save(record)
             lastTranscript = record
             UIPasteboard.general.string = record.text

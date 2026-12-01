@@ -2,7 +2,10 @@ import Foundation
 
 public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
     public enum Source: String, Codable, Sendable {
+        /// A dictation (Action Button, intents).
         case microphone
+        /// A meeting recorded in the app.
+        case meeting
         case sharedAudio
         /// Rebuilt from the crash-safe audio buffer after an interrupted
         /// live session (see `AudioSafetyBuffer`).

@@ -2,45 +2,42 @@ import FlowBridgeShared
 import Foundation
 import Security
 
-/// Minimal Keychain wrapper for the cloud provider API key. Secrets never
-/// touch UserDefaults (shared, unencrypted); the item is device-only and
-/// available after first unlock so a background dictation can read it.
+/// Keychain for the provider keys. Secrets never touch UserDefaults (shared,
+/// unencrypted); items are device-only and readable after first unlock so a
+/// background dictation can use them.
 enum KeychainStore {
-    static func saveCloudAPIKey(_ key: String) {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            deleteCloudAPIKey()
-            return
-        }
-        let data = Data(trimmed.utf8)
-
-        var query = baseQuery()
-        SecItemDelete(query as CFDictionary)
-        query[kSecValueData as String] = data
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(query as CFDictionary, nil)
+    enum Key: String {
+        /// ElevenLabs Scribe: meetings.
+        case meetings = "providerAPIKey"
+        /// AssemblyAI streaming: dictation.
+        case dictation = "assemblyAIKey"
     }
 
-    static func loadCloudAPIKey() -> String? {
-        var query = baseQuery()
-        query[kSecReturnData as String] = kCFBooleanTrue
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+    static func save(_ value: String, for key: Key) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        SecItemDelete(query(key) as CFDictionary)
+        guard !trimmed.isEmpty else { return }
+        var item = query(key)
+        item[kSecValueData as String] = Data(trimmed.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
 
+    static func load(_ key: Key) -> String? {
+        var item = query(key)
+        item[kSecReturnData as String] = kCFBooleanTrue
+        item[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
-    static func deleteCloudAPIKey() {
-        SecItemDelete(baseQuery() as CFDictionary)
-    }
-
-    private static func baseQuery() -> [String: Any] {
+    private static func query(_ key: Key) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: FlowBridgeConstants.cloudKeychainService,
-            kSecAttrAccount as String: FlowBridgeConstants.cloudKeychainAccount
+            kSecAttrAccount as String: key.rawValue
         ]
     }
 }
