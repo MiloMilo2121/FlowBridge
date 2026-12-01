@@ -3,17 +3,17 @@ import FlowBridgeShared
 import SwiftUI
 import WidgetKit
 
-/// Home Screen widget: capture button plus the latest transcript.
+/// Il widget della Home: «Detta» con la nuvoletta; il medio aggiunge l'ultima dettatura.
 struct FlowBridgeHomeWidget: Widget {
     static let kind = "com.marcomilanello.flowbridge.widget.home"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: LatestTranscriptProvider()) { entry in
             HomeWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(for: .widget) { FondoCarta() }
         }
         .configurationDisplayName("FlowBridge")
-        .description("Start dictating and see your latest transcript.")
+        .description("Detta con un tocco e rileggi l'ultima dettatura.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -25,7 +25,7 @@ struct LatestTranscriptEntry: TimelineEntry {
 
 struct LatestTranscriptProvider: TimelineProvider {
     func placeholder(in context: Context) -> LatestTranscriptEntry {
-        LatestTranscriptEntry(date: Date(), transcript: "Your last dictation shows up here.")
+        LatestTranscriptEntry(date: Date(), transcript: "Qui compare l'ultima dettatura.")
     }
 
     func getSnapshot(in context: Context, completion: @escaping (LatestTranscriptEntry) -> Void) {
@@ -43,21 +43,44 @@ private struct HomeWidgetView: View {
     let entry: LatestTranscriptEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: Carta.Spazio.s3) {
             Button(intent: StartDictationIntent()) {
-                Label("Dictate", systemImage: "mic.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
+                VStack(spacing: Carta.Spazio.s2) {
+                    // Nel widget non c'e' l'animazione d'apparizione: il disegnino arriva completo.
+                    DisegnoView(nome: "nuvoletta", progresso: 1).frame(width: 48, height: 48)
+                    Text("Detta").font(.titolo(Carta.Testo.m))
+                }
+                .foregroundStyle(Carta.suAccento)
+                .frame(maxWidth: family == .systemMedium ? 120 : .infinity, maxHeight: .infinity)
+                .background(Carta.accento,
+                            in: RoundedRectangle(cornerRadius: Carta.Raggio.l, style: .continuous))
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.plain)
 
             if family == .systemMedium {
-                Text(entry.transcript ?? "No dictations yet.")
-                    .font(.caption)
-                    .lineLimit(3)
-                    .foregroundStyle(entry.transcript == nil ? .secondary : .primary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
+                    Text("ULTIMA DETTATURA").font(.mono(Carta.Testo.etichetta)).kerning(1)
+                        .foregroundStyle(Carta.noteTesto)
+                    Text(entry.transcript ?? "Ancora nessuna dettatura.")
+                        .font(.lettura(Carta.Testo.s))
+                        .lineLimit(3)
+                        .foregroundStyle(entry.transcript == nil ? Carta.noteTesto : Carta.inchiostro)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
+        }
+    }
+}
+
+/// La carta con la grana, come lo sfondo delle schermate dell'app.
+struct FondoCarta: View {
+    @Environment(\.colorScheme) private var schema
+    var body: some View {
+        ZStack {
+            Carta.carta
+            Carta.grana?.resizable(resizingMode: .tile)
+                .opacity(schema == .dark ? Carta.granaNight : Carta.granaChiaro)
+                .blendMode(schema == .dark ? .screen : .multiply)
         }
     }
 }
