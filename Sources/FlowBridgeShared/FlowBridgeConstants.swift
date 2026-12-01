@@ -33,7 +33,9 @@ public enum FlowBridgeConstants {
 
     public static let cloudProviderName = "ElevenLabs Scribe"
     public static let cloudSpeechToTextURL = "https://api.elevenlabs.io/v1/speech-to-text"
-    public static let cloudModelID = "scribe_v1"
+    public static let cloudModelID = "scribe_v3"
+    /// The team dictates in Italian: a fixed language beats auto-detect on short takes.
+    public static let cloudLanguageCode = "ita"
     /// Idle timeout: after the last byte the provider transcribes up to 2 hours of audio.
     public static let cloudRequestTimeoutSeconds: TimeInterval = 10 * 60
     /// Keychain identifiers for the provider API key (never UserDefaults).

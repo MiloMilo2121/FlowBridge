@@ -225,6 +225,7 @@ actor CloudEngine {
         }
 
         try append("--\(boundary)\r\nContent-Disposition: form-data; name=\"model_id\"\r\n\r\n\(FlowBridgeConstants.cloudModelID)\r\n")
+        try append("--\(boundary)\r\nContent-Disposition: form-data; name=\"language_code\"\r\n\r\n\(FlowBridgeConstants.cloudLanguageCode)\r\n")
         try append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.aac\"\r\nContent-Type: audio/aac\r\n\r\n")
 
         let input = try FileHandle(forReadingFrom: audioURL)
