@@ -15,6 +15,7 @@ private func perGiorno(_ entries: [TranscriptHistoryStore.Entry]) -> [(giorno: S
 
 private struct Elenco<Riga: View>: View {
     let titolo: String
+    var disegno: String?
     let vuoto: String
     let entries: [TranscriptHistoryStore.Entry]
     @ViewBuilder let riga: (TranscriptRecord) -> Riga
@@ -22,8 +23,12 @@ private struct Elenco<Riga: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
-                Text(titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
-                    .padding(.top, Carta.Spazio.s4)
+                HStack(spacing: Carta.Spazio.s3) {
+                    if let disegno {
+                        DisegnoView(nome: disegno).frame(width: 32, height: 32).foregroundStyle(Carta.accento)
+                    }
+                    Text(titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
+                }
                 if entries.isEmpty { Vuoto(frase: vuoto) }
                 ForEach(perGiorno(entries), id: \.giorno) { gruppo in
                     VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
@@ -35,6 +40,9 @@ private struct Elenco<Riga: View>: View {
             .padding(Carta.Spazio.s5)
         }
         .suCarta()
+        // Il titolo serve solo al «←» della schermata dopo: a schermo c'e' gia' quello grande.
+        .navigationTitle(titolo)
+        .toolbar { ToolbarItem(placement: .principal) { EmptyView() } }
     }
 }
 
@@ -44,15 +52,14 @@ struct RiunioniView: View {
         Elenco(titolo: "Riunioni", vuoto: "Le riunioni registrate compaiono qui.", entries: entries) { r in
             NavigationLink { RiunioneView(record: r) } label: { RigaRiunione(record: r) }
         }
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 struct DettatureView: View {
     let entries: [TranscriptHistoryStore.Entry]
     var body: some View {
-        Elenco(titolo: "Dettature", vuoto: "Le dettature compaiono qui.", entries: entries) { RigaDettatura(record: $0) }
-            .navigationBarTitleDisplayMode(.inline)
+        Elenco(titolo: "Dettature", disegno: "nuvoletta", vuoto: "Tieni premuto il tasto Azione per dettare.",
+               entries: entries) { RigaDettatura(record: $0) }
     }
 }
 

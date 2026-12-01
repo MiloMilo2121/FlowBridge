@@ -1,7 +1,7 @@
 import FlowBridgeShared
 import SwiftUI
 
-/// Le due chiavi dei fornitori e, quando ce ne sono, le registrazioni da trascrivere.
+/// Calendario, tastiera, informazioni e, in fondo, le chiavi dei fornitori.
 // scorciatoia: le chiavi stanno sul telefono finche' non c'e' il server con i gettoni (decision-37).
 struct SettingsView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
@@ -22,6 +22,18 @@ struct SettingsView: View {
                         .scheda()
                     }
                 }
+                GruppoCalendario()
+                gruppo("Tastiera") {
+                    Text("Impostazioni → Generali → Tastiera → Tastiere → Aggiungi → FlowBridge, poi consenti l'accesso completo.")
+                        .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.testo)
+                    Button("Apri Impostazioni") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                    .buttonStyle(StilePillola())
+                }
+                gruppo("Informazioni") {
+                    Text("FlowBridge \(Self.versione)").font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                }
                 // Le chiavi stanno in fondo: si incollano una volta e non si guardano piu'.
                 VStack(alignment: .leading, spacing: Carta.Spazio.s4) {
                     Maiuscoletto(testo: "Avanzate")
@@ -37,6 +49,57 @@ struct SettingsView: View {
         .suCarta()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { coordinator.refreshUnrecoveredDictations() }
+    }
+
+    private static var versione: String {
+        let info = Bundle.main.infoDictionary
+        let numero = info?["CFBundleShortVersionString"] as? String ?? "?"
+        return "\(numero) (\(info?["CFBundleVersion"] as? String ?? "?"))"
+    }
+}
+
+@MainActor
+private func gruppo<Contenuto: View>(_ titolo: String, @ViewBuilder _ contenuto: () -> Contenuto) -> some View {
+    VStack(alignment: .leading, spacing: Carta.Spazio.s3) {
+        Maiuscoletto(testo: titolo)
+        VStack(alignment: .leading, spacing: Carta.Spazio.s3) { contenuto() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .scheda()
+    }
+}
+
+/// L'avviso «Registro?» un minuto prima delle riunioni di persona.
+private struct GruppoCalendario: View {
+    @State private var attivo = Calendario.avvisoAttivo
+    @State private var autorizzato = Calendario.autorizzato
+
+    var body: some View {
+        gruppo("Calendario") {
+            if autorizzato {
+                Toggle(isOn: $attivo) {
+                    Text("Avvisami un minuto prima delle riunioni").font(.lettura(Carta.Testo.base))
+                        .foregroundStyle(Carta.inchiostro)
+                }
+                .tint(Carta.accento)
+                .frame(minHeight: 44)
+                .onChange(of: attivo) { _, nuovo in
+                    Calendario.avvisoAttivo = nuovo
+                    Task { await Calendario.programmaAvvisi() }
+                }
+                Text("Le riunioni con un link di videochiamata le registra il Mac.")
+                    .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+            } else {
+                Text("Per vedere la prossima riunione e farti chiedere se registrarla.")
+                    .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.testo)
+                Button("Consenti il calendario") {
+                    Task {
+                        autorizzato = await Calendario.chiediAccesso()
+                        attivo = Calendario.avvisoAttivo
+                    }
+                }
+                .buttonStyle(StilePillola())
+            }
+        }
     }
 }
 

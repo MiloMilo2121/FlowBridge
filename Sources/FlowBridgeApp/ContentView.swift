@@ -1,3 +1,4 @@
+import EventKit
 import FlowBridgeShared
 import SwiftUI
 
@@ -22,8 +23,9 @@ struct ContentView: View {
 
 struct OggiView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
+    @Environment(\.scenePhase) private var scenePhase
     let entries: [TranscriptHistoryStore.Entry]
-    private static let dettatureInHome = 5
+    @State private var prossima: EKEvent?
 
     private var riunioni: [TranscriptHistoryStore.Entry] { entries.filter(\.record.isMeeting) }
     private var dettature: [TranscriptHistoryStore.Entry] { entries.filter { !$0.record.isMeeting } }
@@ -36,6 +38,7 @@ struct OggiView: View {
             VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
                 intestazione
                 registra
+                if let prossima { ProssimaRiunione(evento: prossima) }
                 sezione("Riunioni di oggi", tutte: "Riunioni · \(riunioni.count)") {
                     RiunioniView(entries: riunioni)
                 } contenuto: {
@@ -47,20 +50,24 @@ struct OggiView: View {
                         }
                     }
                 }
-                sezione("Ultime dettature", tutte: "Dettature · \(dettature.count)") {
-                    DettatureView(entries: dettature)
-                } contenuto: {
-                    if dettature.isEmpty {
-                        Vuoto(frase: "Tieni premuto il tasto Azione per dettare.")
-                    } else {
-                        ForEach(dettature.prefix(Self.dettatureInHome).map(\.record)) { RigaDettatura(record: $0) }
+                NavigationLink { DettatureView(entries: dettature) } label: {
+                    HStack(spacing: Carta.Spazio.s3) {
+                        DisegnoView(nome: "nuvoletta").frame(width: 24, height: 24).foregroundStyle(Carta.accento)
+                        Text("Dettature · \(dettature.count)").font(.titolo(Carta.Testo.base))
+                        Spacer()
+                        Text("→").font(.mono(Carta.Testo.base))
                     }
+                    .foregroundStyle(Carta.inchiostro)
+                    .frame(minHeight: 44)
+                    .scheda()
                 }
             }
             .padding(Carta.Spazio.s5)
         }
         .suCarta()
+        .navigationTitle("Oggi")
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: scenePhase) { if scenePhase == .active { prossima = Calendario.prossime().first } }
     }
 
     private var intestazione: some View {
@@ -83,10 +90,12 @@ struct OggiView: View {
             Button {
                 Task { await coordinator.toggleMeeting() }
             } label: {
-                VStack(spacing: Carta.Spazio.s2) {
+                VStack(spacing: Carta.Spazio.s1) {
                     DisegnoView(nome: "sentiero").frame(width: 64, height: 64)
                     Text("Registra").font(.titolo(Carta.Testo.l))
+                    Text("Per le riunioni di persona").font(.lettura(Carta.Testo.s)).opacity(0.8)
                 }
+                .padding(.vertical, Carta.Spazio.s4)
                 .frame(maxWidth: .infinity, minHeight: 120)
             }
             .buttonStyle(StileRegistra())
@@ -134,6 +143,28 @@ struct OggiView: View {
     }
 }
 
+/// La prossima riunione di persona dal calendario, con «Registra» a portata di dito.
+private struct ProssimaRiunione: View {
+    @EnvironmentObject private var coordinator: FlowBridgeCoordinator
+    let evento: EKEvent
+
+    var body: some View {
+        HStack(spacing: Carta.Spazio.s3) {
+            DisegnoView(nome: "calendario").frame(width: 28, height: 28).foregroundStyle(Carta.accento)
+            VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
+                Maiuscoletto(testo: "Prossima riunione · \(Quando.ora(evento.startDate))")
+                Text(evento.title ?? "Riunione").font(.titolo(Carta.Testo.base))
+                    .foregroundStyle(Carta.inchiostro).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            Button("Registra") { Task { await coordinator.toggleMeeting() } }
+                .buttonStyle(StilePillola())
+                .disabled(!coordinator.state.isSettled)
+        }
+        .scheda()
+    }
+}
+
 /// «Registra»: il blocco pieno in cima alla Home.
 private struct StileRegistra: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -145,25 +176,29 @@ private struct StileRegistra: ButtonStyle {
     }
 }
 
-/// La riunione che registra, a tutto schermo: il tempo grande e «Ferma».
+/// La riunione che registra, a tutto schermo: il sentiero che si allunga, il tempo grande,
+/// l'onda della voce e «Ferma».
 struct RegistrandoView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
+    @State private var onda: [Float] = Array(repeating: 0, count: Self.barre)
     private static let giro: TimeInterval = 60
+    private static let barre = 24
 
     var body: some View {
-        VStack(spacing: Carta.Spazio.s8) {
+        VStack(spacing: Carta.Spazio.s6) {
             Spacer()
             let secondi = coordinator.recordingElapsed ?? 0
             // Il sentiero si traccia in un minuto e ricomincia: si vede che registra.
             DisegnoView(nome: "sentiero", progresso: secondi.truncatingRemainder(dividingBy: Self.giro) / Self.giro)
-                .frame(width: 160, height: 160)
+                .frame(width: 200, height: 200)
                 .foregroundStyle(Carta.accento)
-            VStack(spacing: Carta.Spazio.s2) {
+            VStack(spacing: Carta.Spazio.s3) {
                 Text(Quando.cronometro(secondi))
-                    .font(.mono(Carta.Testo.xl * 1.4)).monospacedDigit().foregroundStyle(Carta.inchiostro)
+                    .font(.mono(60)).monospacedDigit().foregroundStyle(Carta.inchiostro)
                 Maiuscoletto(testo: stato)
             }
             .accessibilityElement(children: .combine)
+            Onda(livelli: onda).frame(height: 28).accessibilityHidden(true)
             Spacer()
             Button {
                 Task { await coordinator.toggleMeeting() }
@@ -177,6 +212,9 @@ struct RegistrandoView: View {
         }
         .frame(maxWidth: .infinity)
         .suCarta()
+        .onChange(of: coordinator.microphoneLevel) { _, livello in
+            onda = Array(onda.dropFirst()) + [livello]
+        }
     }
 
     private var stato: String {
@@ -186,6 +224,20 @@ struct RegistrandoView: View {
         case .transcribing: "Trascrivo"
         default: ""
         }
+    }
+}
+
+/// Le ultime letture del microfono come barrette: piccole, solo per dire «ti sento».
+private struct Onda: View {
+    let livelli: [Float]
+    var body: some View {
+        HStack(alignment: .center, spacing: 3) {
+            ForEach(livelli.indices, id: \.self) { i in
+                Capsule().fill(Carta.accento.opacity(0.7))
+                    .frame(width: 3, height: max(3, CGFloat(min(livelli[i] * 3, 1)) * 28))
+            }
+        }
+        .animation(Carta.Moto.veloce, value: livelli)
     }
 }
 

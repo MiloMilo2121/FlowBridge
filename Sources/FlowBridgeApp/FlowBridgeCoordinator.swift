@@ -32,6 +32,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     @Published private(set) var lastTranscript: TranscriptRecord?
     @Published private(set) var statusMessage: String?
     @Published private(set) var recordingElapsed: TimeInterval?
+    @Published private(set) var microphoneLevel: Float = 0
     /// Which flow is recording or transcribing, nil when idle.
     @Published private(set) var activeMode: CloudEngine.Mode?
     /// Safety-buffer recordings automatic recovery gave up on; listed in
@@ -525,6 +526,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             while !Task.isCancelled {
                 await MainActor.run {
                     self?.recordingElapsed = Date().timeIntervalSince(startDate)
+                    self?.microphoneLevel = self?.transcriber.microphoneLevel ?? 0
                 }
                 try? await Task.sleep(for: .milliseconds(250))
             }

@@ -23,7 +23,8 @@ actor CloudEngine {
     private var liveSessionID: UUID?
     private var mode = Mode.meeting
     private var streaming: Streaming?
-    private let sampleAccumulator = CloudSampleAccumulator()
+    private nonisolated let sampleAccumulator = CloudSampleAccumulator()
+    nonisolated var microphoneLevel: Float { sampleAccumulator.level() }
 
     func transcribe(recording: RecordedAudio, source: TranscriptRecord.Source) async throws -> TranscriptRecord {
         let text = try await upload(fileURL: recording.url)
@@ -285,11 +286,21 @@ private final class CloudSampleAccumulator: @unchecked Sendable {
     private let lock = NSLock()
     private var samples: [Float] = []
     private var reservedCapacity = 0
+    private var peak: Float = 0
 
     func append(_ buffer: UnsafeBufferPointer<Float>) {
+        let bufferPeak = buffer.reduce(0) { max($0, abs($1)) }
         lock.lock()
         samples.append(contentsOf: buffer)
+        peak = bufferPeak
         lock.unlock()
+    }
+
+    /// Il picco dell'ultimo blocco del microfono, da 0 a 1: solo per far vedere che sente.
+    func level() -> Float {
+        lock.lock()
+        defer { lock.unlock() }
+        return peak
     }
 
     func drain() -> [Float] {

@@ -31,8 +31,10 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>FlowBridge legge il calendario per mostrarti la prossima riunione e chiederti un minuto prima se registrarla.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>FlowBridge records only when you start a dictation or a meeting; the audio is uploaded for transcription when you stop.</string>
+	<string>FlowBridge registra solo quando avvii una dettatura o una riunione.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
