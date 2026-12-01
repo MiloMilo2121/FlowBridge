@@ -58,6 +58,7 @@
 		CC4B8C7C9088632FD3D470CE /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 22EFC4954C5B8DB8BA1D92E3 /* DMMono-Medium.ttf */; };
 		CD2D4B9FEE7752AB9D0DE2EF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD6075A9DD9A8E21AD88055 /* SettingsView.swift */; };
 		D03897B9691136264CDA890C /* Archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E373246E44F6ADA34C20D884 /* Archivo.ttf */; };
+		DA0ADCE1B6A33E26B528AD06 /* Voci.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB8078F4BFDC513D0549FF9 /* Voci.swift */; };
 		DA5E5ED36F8BB2653202CD75 /* CloudEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5250059818D573A35AE0D37 /* CloudEngine.swift */; };
 		E6D4FFBB36D53CF49FB78B71 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */; };
 		ECB67739994605BBE083DFA3 /* Carta.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C9E6636CA50629FCC32981E /* Carta.swift */; };
@@ -168,6 +169,7 @@
 		4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		54DF5F13A34F23A11091A4D6 /* UnrecoveredDictationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnrecoveredDictationsView.swift; sourceTree = "<group>"; };
 		58C58B58F6E6B43E5BA3F25F /* FlowBridgeShared.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = FlowBridgeShared.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		5CB8078F4BFDC513D0549FF9 /* Voci.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voci.swift; sourceTree = "<group>"; };
 		64715A622B6B8DB9C2621BE5 /* FlowBridgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeCoordinator.swift; sourceTree = "<group>"; };
 		675BDFD16C278E4C6834CE04 /* AudioFileDurationReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFileDurationReader.swift; sourceTree = "<group>"; };
 		6B453C3F7687571D700196B5 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
@@ -339,6 +341,7 @@
 				D5649734D540433B6C860832 /* TranscriptHistoryStore.swift */,
 				00DB535FD420E969C6AE424C /* TranscriptRecord.swift */,
 				048BFA8FD28603AE6F27DE18 /* TranscriptStore.swift */,
+				5CB8078F4BFDC513D0549FF9 /* Voci.swift */,
 			);
 			path = FlowBridgeShared;
 			sourceTree = "<group>";
@@ -560,6 +563,7 @@
 				09F4684AAA12F2FBAFB8DAD5 /* TranscriptHistoryStore.swift in Sources */,
 				05E5BFCE4048D77AED936ADA /* TranscriptRecord.swift in Sources */,
 				BA4B572DAC67E0A46383D35A /* TranscriptStore.swift in Sources */,
+				DA0ADCE1B6A33E26B528AD06 /* Voci.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

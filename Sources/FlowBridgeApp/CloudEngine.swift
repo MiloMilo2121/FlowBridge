@@ -241,9 +241,11 @@ actor CloudEngine {
 
         struct ScribeResponse: Decodable {
             let text: String
+            let words: [Voci.Parola]?
         }
         let decoded = try JSONDecoder().decode(ScribeResponse.self, from: data)
-        let text = DictationTextNormalizer.normalize(decoded.text)
+        let text = decoded.words.flatMap { Voci.testo($0, pulisci: DictationTextNormalizer.normalize) }
+            ?? DictationTextNormalizer.normalize(decoded.text)
         guard !text.isEmpty else {
             throw FlowBridgeError.emptyTranscript
         }
@@ -264,6 +266,7 @@ actor CloudEngine {
 
         try append("--\(boundary)\r\nContent-Disposition: form-data; name=\"model_id\"\r\n\r\n\(FlowBridgeConstants.cloudModelID)\r\n")
         try append("--\(boundary)\r\nContent-Disposition: form-data; name=\"language_code\"\r\n\r\n\(FlowBridgeConstants.cloudLanguageCode)\r\n")
+        try append("--\(boundary)\r\nContent-Disposition: form-data; name=\"diarize\"\r\n\r\ntrue\r\n")
         try append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.aac\"\r\nContent-Type: audio/aac\r\n\r\n")
 
         let input = try FileHandle(forReadingFrom: audioURL)
