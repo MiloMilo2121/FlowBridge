@@ -1,7 +1,7 @@
 import Foundation
 
-/// Il testo di una riunione diviso per chi parla: un paragrafo per turno, «Voce A: …».
-/// Le etichette stanno nel testo stesso, cosi' restano anche in Copia e Condividi.
+/// Il testo di una riunione diviso per chi parla: un paragrafo per turno, «Speaker A: …», lo stesso
+/// formato dei testi della pipeline del Mac. A schermo «Speaker» diventa «Voce»; il testo resta com'e'.
 public enum Voci {
     /// Una parola della risposta di Scribe con `diarize=true`.
     public struct Parola: Decodable, Sendable {
@@ -19,6 +19,7 @@ public enum Voci {
     }
 
     public static let separatore = "\n\n"
+    private static let prefisso = "Speaker "
 
     /// Il testo per turni, o nil se parla una voce sola o manca chi parla: allora vale il testo intero.
     public static func testo(_ parole: [Parola], pulisci: (String) -> String = { $0 }) -> String? {
@@ -41,7 +42,7 @@ public enum Voci {
         guard ordine.count > 1 else { return nil }
         return turni.map { turno in
             let n = ordine.firstIndex(of: turno.voce)!
-            return "Voce \(etichetta(n)): \(pulisci(turno.testo.trimmingCharacters(in: .whitespaces)))"
+            return "\(prefisso)\(etichetta(n)): \(pulisci(turno.testo.trimmingCharacters(in: .whitespaces)))"
         }.joined(separator: separatore)
     }
 
@@ -52,8 +53,9 @@ public enum Voci {
 
     /// Un paragrafo diviso in voce e testo, per mostrarlo; nil se il paragrafo non ha voce.
     public static func turno(_ paragrafo: Substring) -> (voce: String, testo: Substring)? {
-        guard paragrafo.hasPrefix("Voce "), let fine = paragrafo.range(of: ": ") else { return nil }
-        let voce = paragrafo[paragrafo.index(paragrafo.startIndex, offsetBy: 5)..<fine.lowerBound]
+        guard paragrafo.hasPrefix(prefisso), let fine = paragrafo.range(of: ": ") else { return nil }
+        let inizio = paragrafo.index(paragrafo.startIndex, offsetBy: prefisso.count)
+        let voce = paragrafo[inizio..<fine.lowerBound]
         guard !voce.isEmpty, voce.count <= 2 else { return nil }
         return ("Voce \(voce)", paragrafo[fine.upperBound...])
     }

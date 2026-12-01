@@ -13,8 +13,8 @@ final class VociTests: XCTestCase {
             p(" ", "speaker_0", "spacing"), p("(risata)", "speaker_0", "audio_event"),
             p("Ciao!", "speaker_0"), p(" ", nil, "spacing"), p("Allora", "speaker_1"),
         ]
-        XCTAssertEqual(Voci.testo(parole), "Voce A: Ciao Marco.\n\nVoce B: Ciao!\n\nVoce A: Allora")
-        let primo = Voci.turno("Voce A: Ciao Marco.")
+        XCTAssertEqual(Voci.testo(parole), "Speaker A: Ciao Marco.\n\nSpeaker B: Ciao!\n\nSpeaker A: Allora")
+        let primo = Voci.turno("Speaker A: Ciao Marco.")
         XCTAssertEqual(primo?.voce, "Voce A")
         XCTAssertEqual(primo?.testo, "Ciao Marco.")
     }
@@ -22,6 +22,6 @@ final class VociTests: XCTestCase {
     func testUnaVoceSolaOSenzaVoceResteTestoIntero() {
         XCTAssertNil(Voci.testo([p("Solo", "speaker_0"), p(" ", "speaker_0", "spacing"), p("io", "speaker_0")]))
         XCTAssertNil(Voci.testo([p("Senza", nil), p("voce", "speaker_1")]))
-        XCTAssertNil(Voci.turno("Voce di corridoio: no"))
+        XCTAssertNil(Voci.turno("Speaker di corridoio: no"))
     }
 }
