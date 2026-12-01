@@ -1,5 +1,6 @@
 """Le regole del contratto che, se si rompono, fanno perdere o riscrivere una riunione di Marco."""
 
+import hashlib
 import json
 import tempfile
 import threading
@@ -28,14 +29,16 @@ class ArchivioTest(unittest.TestCase):
         self.server.server_close()
         self.dir.cleanup()
 
-    def call(self, method, path, body=None, token=TOKEN):
-        data = json.dumps(body).encode() if body is not None else None
+    def call(self, method, path, body=None, token=TOKEN, raw=None):
+        data = raw if raw is not None else json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
         req.add_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(req) as r:
-                raw = r.read()
-                return r.status, json.loads(raw) if raw else None
+                out = r.read()
+                if path.startswith("/audio/") and method == "GET":
+                    return r.status, out
+                return r.status, json.loads(out) if out else None
         except urllib.error.HTTPError as e:
             return e.code, None
 
@@ -60,9 +63,9 @@ class ArchivioTest(unittest.TestCase):
         self.assertEqual(self.call("PUT", f"/voci/{UID}.json", ["non", "oggetto"])[0], 400)
 
     def test_una_voce_scritta_ma_non_elencata_ricompare_al_riavvio(self):
-        (Path(self.dir.name) / f"{UID}.json").write_text(json.dumps({"id": UID}))
-        voci = archivio.Archive(Path(self.dir.name)).since(0)["voci"]
-        self.assertEqual(voci, [{"id": UID}])
+        (Path(self.dir.name) / "diario" / f"{UID}.json").write_text(json.dumps({"id": UID}))
+        nomi, _, _ = archivio.Archive(Path(self.dir.name)).voci.since(0)
+        self.assertEqual(nomi, [f"{UID}.json"])
 
     def test_il_cursore_da_solo_quelle_nuove_a_pagine(self):
         with mock.patch.object(archivio, "PAGE_SIZE", 2):
@@ -73,6 +76,22 @@ class ArchivioTest(unittest.TestCase):
             seconda = self.call("GET", f"/voci?dopo={prima['cursore']}")[1]
         self.assertEqual((len(prima["voci"]), prima["altre"]), (2, True))
         self.assertEqual((len(seconda["voci"]), seconda["altre"]), (1, False))
+
+    def test_audio_della_riunione_dal_telefono_al_mac(self):
+        audio = b"\xff\xf1" + b"x" * 5000
+        sha = hashlib.sha256(audio).hexdigest()
+        sidecar = {"layout": "mono_mic", "dispositivo": "iphone"}
+        self.assertEqual(self.call("PUT", f"/audio/{sha}.rec.json", sidecar)[0], 412)
+        self.assertEqual(self.call("PUT", f"/audio/{'0' * 64}.aac", raw=audio)[0], 400)
+        self.assertEqual(self.call("PUT", f"/audio/{sha}.aac", raw=audio)[0], 201)
+        self.assertEqual(self.call("PUT", f"/audio/{sha}.aac", raw=audio)[0], 409)
+        self.assertEqual(self.call("PUT", f"/audio/{sha}.rec.json", sidecar)[0], 201)
+        elenco = self.call("GET", "/audio?dopo=0")[1]["file"]
+        self.assertEqual(elenco, [f"{sha}.aac", f"{sha}.rec.json"])
+        self.assertEqual(self.call("GET", f"/audio/{sha}.aac"), (200, audio))
+        self.assertEqual(self.call("DELETE", f"/audio/{sha}.aac")[0], 204)
+        self.assertEqual(self.call("GET", "/audio?dopo=0")[1]["file"], [])
+        self.assertEqual(self.call("GET", f"/audio/{sha}.aac")[0], 404)
 
 
 if __name__ == "__main__":
