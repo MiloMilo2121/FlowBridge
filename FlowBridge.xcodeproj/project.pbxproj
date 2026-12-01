@@ -34,6 +34,7 @@
 		49EBD2B635C75D1F5C62F833 /* FlowBridgeShared.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 58C58B58F6E6B43E5BA3F25F /* FlowBridgeShared.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		52C34B7F588061303A75F48D /* FlowBridgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64715A622B6B8DB9C2621BE5 /* FlowBridgeCoordinator.swift */; };
 		63980C454E8084B5691C433C /* FlowBridgeHomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66E0DAC1051FC60CF651C98 /* FlowBridgeHomeWidget.swift */; };
+		67982FD44626C1E611D18B68 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A4F3893646B2BAD2F9718DC5 /* Assets.xcassets */; };
 		6DA5842AAD949471242CFE7D /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75585582B711A04DA59F231A /* OnboardingView.swift */; };
 		6E70092D845A04E197953202 /* disegnini.svg in Resources */ = {isa = PBXBuildFile; fileRef = 552C82DFCD347FD829C52C38 /* disegnini.svg */; };
 		70CE3E18A00FCD4CCF1A88E9 /* Carta.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FECBAE3BF67F1163DEC827C /* Carta.swift */; };
@@ -201,6 +202,7 @@
 		9A4096FE560985EB14367364 /* FlowBridgeError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeError.swift; sourceTree = "<group>"; };
 		9FECBAE3BF67F1163DEC827C /* Carta.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Carta.swift; sourceTree = "<group>"; };
 		A0C88713ACFE8BA339690319 /* DictationIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationIntents.swift; sourceTree = "<group>"; };
+		A4F3893646B2BAD2F9718DC5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A8E02D0F174821DC9C6189BE /* FlowBridgeApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowBridgeApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A92346DD44793FF6133012EB /* LiveTranscriptStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTranscriptStore.swift; sourceTree = "<group>"; };
 		BDC8F35F4BEF7779523B7323 /* DictationLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationLiveActivity.swift; sourceTree = "<group>"; };
@@ -284,6 +286,7 @@
 		663BDC76393716CC2C093FC3 /* FlowBridgeWidgets */ = {
 			isa = PBXGroup;
 			children = (
+				A4F3893646B2BAD2F9718DC5 /* Assets.xcassets */,
 				0208D6D8D2F2AA7BB27FB4B8 /* DictationControlWidget.swift */,
 				BDC8F35F4BEF7779523B7323 /* DictationLiveActivity.swift */,
 				F66E0DAC1051FC60CF651C98 /* FlowBridgeHomeWidget.swift */,
@@ -583,6 +586,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9B2C04C9F86230A923CA0EEE /* Archivo.ttf in Resources */,
+				67982FD44626C1E611D18B68 /* Assets.xcassets in Resources */,
 				3AEDA5F5996C205C427F90FC /* DMMono-Medium.ttf in Resources */,
 				8E9894288793C818C99A594F /* OFL-Archivo.txt in Resources */,
 				A0A8A387C18B5D62ADD6A995 /* OFL-DMMono.txt in Resources */,
