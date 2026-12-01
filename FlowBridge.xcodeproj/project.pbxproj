@@ -80,6 +80,7 @@
 		E19D27A8A1F2C312D2B98F4A /* Archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6F6A34F1D4375C0CFD722857 /* Archivo.ttf */; };
 		E6D4FFBB36D53CF49FB78B71 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */; };
 		ECB758C464DCD06ACEED5574 /* Disegno.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B57C0E1B52BEB20E74C653F /* Disegno.swift */; };
+		EF9344313555C0640C2EC965 /* TastieraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2158A0E4CE56660008EE8CE3 /* TastieraView.swift */; };
 		F14EAAA151B0D675849E13DC /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D0D60186052031316FC4FF34 /* DMMono-Medium.ttf */; };
 		F50A90548C5BCCBE4E7D2B98 /* DictationActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AC1F7A2821AC69AFEBECAE7 /* DictationActivityAttributes.swift */; };
 		F67A3DF7DBEE5044E2D9DD4E /* AACEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C232E10B9EB2EBDCB28A8EF4 /* AACEncoder.swift */; };
@@ -177,6 +178,7 @@
 		1486D85A361FEE64331127F6 /* PendingCommandStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCommandStore.swift; sourceTree = "<group>"; };
 		1B57C0E1B52BEB20E74C653F /* Disegno.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Disegno.swift; sourceTree = "<group>"; };
 		1D3BEA99E7DB4AE0BE1A7340 /* FlowBridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeApp.swift; sourceTree = "<group>"; };
+		2158A0E4CE56660008EE8CE3 /* TastieraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TastieraView.swift; sourceTree = "<group>"; };
 		253FCE496170F7FC75566588 /* DictationActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationActivityController.swift; sourceTree = "<group>"; };
 		26AE647F12673971D70619E0 /* OFL-DMMono.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-DMMono.txt"; sourceTree = "<group>"; };
 		399A0AEAA06EC3C5FC0410F2 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -331,6 +333,7 @@
 			isa = PBXGroup;
 			children = (
 				786B1AE80A62F3B8718B36D4 /* KeyboardViewController.swift */,
+				2158A0E4CE56660008EE8CE3 /* TastieraView.swift */,
 			);
 			path = FlowBridgeKeyboard;
 			sourceTree = "<group>";
@@ -605,6 +608,7 @@
 				B79EE505C26C31DA96FBA192 /* Carta.swift in Sources */,
 				ECB758C464DCD06ACEED5574 /* Disegno.swift in Sources */,
 				081FA5C1D34A98F5283614F9 /* KeyboardViewController.swift in Sources */,
+				EF9344313555C0640C2EC965 /* TastieraView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,13 +1,11 @@
 import FlowBridgeShared
+import SwiftUI
 import UIKit
 
 final class KeyboardViewController: UIInputViewController {
-    private let previewLabel = UILabel()
-    private let insertButton = UIButton(type: .system)
-    private let liveButton = UIButton(type: .system)
+    private let stato = StatoTastiera()
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
-    private var liveModeEnabled = true
     private var lastInsertedText = ""
     private var lastSessionID: UUID?
     private var lastSequence = 0
@@ -30,6 +28,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        stato.mostraGlobo = needsInputModeSwitchKey
         refresh()
         startLiveUpdates()
     }
@@ -40,70 +39,34 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func buildInterface() {
-        view.backgroundColor = .systemBackground
-
-        previewLabel.font = .preferredFont(forTextStyle: .callout)
-        previewLabel.textColor = .secondaryLabel
-        previewLabel.numberOfLines = 2
-        previewLabel.lineBreakMode = .byTruncatingTail
-
-        insertButton.setImage(UIImage(systemName: "text.insert"), for: .normal)
-        insertButton.setTitle(" Insert", for: .normal)
-        insertButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-        insertButton.addTarget(self, action: #selector(insertLatestTranscript), for: .touchUpInside)
-        insertButton.accessibilityLabel = "Insert latest transcript"
-
-        let sendButton = UIButton(type: .system)
-        sendButton.setImage(UIImage(systemName: "arrow.turn.down.left"), for: .normal)
-        sendButton.addTarget(self, action: #selector(insertLatestTranscriptAndReturn), for: .touchUpInside)
-        sendButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-        sendButton.accessibilityLabel = "Insert transcript and send"
-
-        liveButton.setImage(UIImage(systemName: "waveform.circle.fill"), for: .normal)
-        liveButton.addTarget(self, action: #selector(toggleLiveMode), for: .touchUpInside)
-        liveButton.accessibilityLabel = "Live insertion"
-
-        let deleteButton = UIButton(type: .system)
-        deleteButton.setImage(UIImage(systemName: "delete.left"), for: .normal)
-        deleteButton.addTarget(self, action: #selector(deleteBackward), for: .touchUpInside)
-        deleteButton.accessibilityLabel = "Delete backward"
-
-        let nextKeyboardButton = UIButton(type: .system)
-        nextKeyboardButton.setImage(UIImage(systemName: "globe"), for: .normal)
-        nextKeyboardButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        nextKeyboardButton.accessibilityLabel = "Next keyboard"
-
-        let buttonRow = UIStackView(arrangedSubviews: [nextKeyboardButton, liveButton, insertButton, sendButton, deleteButton])
-        buttonRow.axis = .horizontal
-        buttonRow.alignment = .fill
-        buttonRow.distribution = .fill
-        buttonRow.spacing = 10
-
-        nextKeyboardButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-        liveButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-        deleteButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-
-        let stack = UIStackView(arrangedSubviews: [previewLabel, buttonRow])
-        stack.axis = .vertical
-        stack.spacing = 10
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
-
+        let tasti = TastieraView(
+            stato: stato,
+            globo: { [weak self] in self?.advanceToNextInputMode() },
+            inserisci: { [weak self] in self?.insertLatestTranscript() },
+            invia: { [weak self] in self?.insertLatestTranscriptAndReturn() },
+            cancella: { [weak self] in self?.deleteBackward() }
+        )
+        let host = UIHostingController(rootView: tasti)
+        host.sizingOptions = .intrinsicContentSize
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        addChild(host)
+        view.addSubview(host.view)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
-            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
-            insertButton.heightAnchor.constraint(equalToConstant: 44)
+            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        host.didMove(toParent: self)
     }
 
     private func refresh(live: LiveTranscriptSnapshot? = nil) {
         let record = TranscriptStore.latest()
         let liveSnapshot = live ?? LiveTranscriptStore.latest()
-        previewLabel.text = liveSnapshot?.previewText.isEmpty == false ? liveSnapshot?.previewText : record?.text
-        insertButton.isEnabled = record?.text.isEmpty == false
-        liveButton.tintColor = liveModeEnabled ? .systemBlue : .secondaryLabel
+        stato.anteprima = (liveSnapshot?.previewText.isEmpty == false
+            ? liveSnapshot?.previewText : record?.text) ?? ""
+        stato.puoiInserire = record?.text.isEmpty == false
     }
 
     @objc private func insertLatestTranscript() {
@@ -121,11 +84,6 @@ final class KeyboardViewController: UIInputViewController {
               let text = TranscriptStore.latest()?.text, !text.isEmpty else { return }
         textDocumentProxy.insertText(text)
         textDocumentProxy.insertText("\n")
-    }
-
-    @objc private func toggleLiveMode() {
-        liveModeEnabled.toggle()
-        refresh()
     }
 
     @objc private func deleteBackward() {
@@ -164,7 +122,7 @@ final class KeyboardViewController: UIInputViewController {
     private func applyLiveSnapshotIfNeeded() {
         let latest = LiveTranscriptStore.latest()
         refresh(live: latest)
-        guard liveModeEnabled, let snapshot = latest else { return }
+        guard let snapshot = latest else { return }
         // Never dictate into password/secure fields.
         guard textDocumentProxy.isSecureTextEntry != true else { return }
         guard !(snapshot.isFinal && completedSessionID == snapshot.sessionID) else { return }
@@ -189,7 +147,7 @@ final class KeyboardViewController: UIInputViewController {
         // deleted by the keyboard are not.
         if snapshot.isError || (snapshot.isFinal && snapshot.text.isEmpty) {
             if snapshot.isError {
-                previewLabel.text = snapshot.previewText
+                stato.anteprima = snapshot.previewText
             }
             lastSequence = max(lastSequence, snapshot.sequence)
             completedSessionID = snapshot.sessionID
