@@ -1,96 +1,64 @@
 import FlowBridgeShared
 import SwiftUI
 
-/// The transcription key and, when there is any, audio that automatic
-/// recovery could not transcribe.
+/// Le due chiavi dei fornitori e, quando ce ne sono, le registrazioni da trascrivere.
+// scorciatoia: le chiavi stanno sul telefono finche' non c'e' il server con i gettoni (decision-37).
 struct SettingsView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var cloudAPIKey = ""
-    @State private var keySaveTask: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
-            Form {
-                if !coordinator.unrecoveredDictations.isEmpty {
-                    recoverySection
+            ScrollView {
+                VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
+                    Text("Impostazioni").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
+                        .padding(.top, Carta.Spazio.s4)
+                    if !coordinator.unrecoveredDictations.isEmpty {
+                        NavigationLink { UnrecoveredDictationsView() } label: {
+                            HStack {
+                                DisegnoView(nome: "attenzione").frame(width: 18, height: 18)
+                                Text("Registrazioni da trascrivere").font(.titolo(Carta.Testo.base))
+                                Spacer()
+                                Text("\(coordinator.unrecoveredDictations.count)").font(.mono(Carta.Testo.s))
+                            }
+                            .foregroundStyle(Carta.inchiostro)
+                            .scheda()
+                        }
+                    }
+                    CampoChiave(titolo: "Dettatura", fornitore: "AssemblyAI, server in UE", chiave: .dictation)
+                    CampoChiave(titolo: "Riunioni", fornitore: "ElevenLabs Scribe v3", chiave: .meetings)
+                    Text("Le chiavi restano nel portachiavi di questo iPhone.")
+                        .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
-                cloudSection
+                .padding(Carta.Spazio.s5)
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .onAppear(perform: load)
-            // A pending debounce must not be lost to a dismissal, and a key
-            // left unsaved on purpose must not be written on the way out.
-            .onDisappear {
-                guard keySaveTask != nil else { return }
-                keySaveTask?.cancel()
-                keySaveTask = nil
-                KeychainStore.saveCloudAPIKey(cloudAPIKey)
-            }
+            .suCarta()
+            .toolbar(.hidden, for: .navigationBar)
+            .onAppear { coordinator.refreshUnrecoveredDictations() }
         }
     }
+}
 
-    /// Only shown when there is something to act on: audio that automatic
-    /// recovery could not transcribe is surfaced first, because it is the
-    /// user's dictation and nothing else will ever pick it up.
-    private var recoverySection: some View {
-        Section {
-            NavigationLink {
-                UnrecoveredDictationsView()
-            } label: {
-                LabeledContent {
-                    Text("\(coordinator.unrecoveredDictations.count)")
-                } label: {
-                    Label("Unrecovered dictations", systemImage: "waveform.badge.exclamationmark")
-                }
-            }
-        } footer: {
-            Text("Interrupted dictations that could not be transcribed automatically. The audio is still on this iPhone.")
-        }
-    }
+private struct CampoChiave: View {
+    let titolo: String
+    let fornitore: String
+    let chiave: KeychainStore.Key
+    @State private var valore = ""
 
-    /// Persists the API key after the user stops typing. `.onSubmit` alone
-    /// loses the key whenever the field is dismissed without pressing
-    /// Return (Settings closed, scene backgrounded), which silently leaves
-    /// the cloud engine unconfigured.
-    private func scheduleCloudAPIKeySave() {
-        keySaveTask?.cancel()
-        let key = cloudAPIKey
-        keySaveTask = Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
-            KeychainStore.saveCloudAPIKey(key)
-        }
-    }
-
-    private var cloudSection: some View {
-        Section {
-            SecureField("\(FlowBridgeConstants.cloudProviderName) API key", text: $cloudAPIKey)
-                .autocorrectionDisabled()
+    var body: some View {
+        VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
+            Maiuscoletto(testo: titolo)
+            SecureField("Chiave \(fornitore)", text: $valore)
+                .font(.mono(Carta.Testo.s))
                 .textInputAutocapitalization(.never)
-                .onChange(of: cloudAPIKey) { _, _ in
-                    scheduleCloudAPIKeySave()
-                }
-                .onSubmit {
-                    keySaveTask?.cancel()
-                    KeychainStore.saveCloudAPIKey(cloudAPIKey)
-                }
-        } header: {
-            Text("Transcription")
-        } footer: {
-            Text("Dictation audio is uploaded to \(FlowBridgeConstants.cloudProviderName) when you stop. The key is stored in the Keychain.")
+                .autocorrectionDisabled()
+                .padding(Carta.Spazio.s3)
+                .frame(minHeight: 44)
+                .background(Carta.luce, in: RoundedRectangle(cornerRadius: Carta.Raggio.m))
+                .overlay { RoundedRectangle(cornerRadius: Carta.Raggio.m).strokeBorder(Carta.linea, lineWidth: 1) }
+                // Salva a ogni modifica: una chiave incollata non si perde chiudendo la scheda.
+                .onChange(of: valore) { _, nuovo in KeychainStore.save(nuovo, for: chiave) }
+            Text(fornitore).font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
         }
-    }
-
-    private func load() {
-        cloudAPIKey = KeychainStore.loadCloudAPIKey() ?? ""
-        coordinator.refreshUnrecoveredDictations()
+        .onAppear { valore = KeychainStore.load(chiave) ?? "" }
     }
 }
