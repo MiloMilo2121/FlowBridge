@@ -145,7 +145,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         await startRecording(.dictation, requestPermission: false, requiresActivity: true)
 
         guard case .recording = state else {
-            throw FlowBridgeError.recorderFailed(statusMessage ?? "Background start failed.")
+            throw FlowBridgeError.recorderFailed(statusMessage ?? "avvio in sottofondo non riuscito")
         }
     }
 
@@ -157,7 +157,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         case .background:
             switch state {
             case .recording:
-                statusMessage = "Live bridge active"
+                statusMessage = "Registro in sottofondo"
             case .idle, .starting, .ready, .failed, .transcribing:
                 break
             }
@@ -311,7 +311,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             historyRevision += 1
             activityController.finish(transcriptPreview: record.text, startedAt: recordingStartedAt)
             HapticPlayer.transcriptReady()
-            UIAccessibility.post(notification: .announcement, argument: "Transcript ready")
+            UIAccessibility.post(notification: .announcement, argument: "Trascrizione pronta")
         } catch {
             activityController.finish(transcriptPreview: "", startedAt: recordingStartedAt, failed: true)
             fail(error)
@@ -377,7 +377,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             lastTranscript = record
             UIPasteboard.general.string = record.text
             state = .ready
-            statusMessage = "Clipboard updated"
+            statusMessage = "Copiato"
         } catch {
             fail(error)
         }
@@ -417,13 +417,13 @@ final class FlowBridgeCoordinator: ObservableObject {
             }
 
             state = .transcribing
-            statusMessage = "Recovering interrupted dictation"
+            statusMessage = "Recupero una registrazione interrotta"
 
             if await transcribeRecovered(attempt, forgiveTransient: true) {
-                statusMessage = "Recovered interrupted dictation"
+                statusMessage = "Registrazione interrotta recuperata"
             } else {
                 state = .idle
-                statusMessage = "Interrupted dictation could not be recovered"
+                statusMessage = "Una registrazione interrotta non si è potuta trascrivere"
             }
         }
     }
@@ -482,14 +482,14 @@ final class FlowBridgeCoordinator: ObservableObject {
 
         guard let reset = AudioSafetyBuffer.resetRecoveryAttempts(recording),
               let attempt = AudioSafetyBuffer.recordRecoveryAttempt(reset) else {
-            statusMessage = "The recording could not be opened"
+            statusMessage = "La registrazione non si apre"
             return false
         }
 
         state = .transcribing
-        statusMessage = "Transcribing saved dictation"
+        statusMessage = "Trascrivo la registrazione salvata"
         if await transcribeRecovered(attempt, forgiveTransient: false) {
-            statusMessage = "Saved dictation transcribed — clipboard updated"
+            statusMessage = "Registrazione trascritta e copiata"
             return true
         }
         // Back among the exhausted: the user retried by hand, so the
@@ -499,7 +499,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             parked = next
         }
         state = .idle
-        statusMessage = "The saved dictation could not be transcribed"
+        statusMessage = "La registrazione salvata non si è potuta trascrivere"
         return false
     }
 

@@ -17,29 +17,29 @@ public enum FlowBridgeError: Error, Equatable, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .microphonePermissionDenied:
-            return "Microphone permission is not enabled."
+            return "Il microfono non è consentito: Impostazioni → FlowBridge → Microfono."
         case .alreadyRecording:
-            return "Recording is already active."
+            return "Sta già registrando."
         case .notRecording:
-            return "No active recording is available."
+            return "Non c'è nessuna registrazione in corso."
         case .appGroupUnavailable(let identifier):
-            return "App Group is unavailable: \(identifier)."
+            return "Cartella condivisa non disponibile: \(identifier)."
         case .emptyTranscript:
-            return "The transcription result was empty."
+            return "La trascrizione è vuota."
         case .queuedAudioMissing:
-            return "No queued audio file was found."
+            return "Non c'è nessun audio in attesa."
         case .unsupportedShareItem:
-            return "The shared item is not an audio or movie file."
+            return "Quello che hai condiviso non è un audio o un video."
         case .recorderFailed(let message):
-            return "Recorder failed: \(message)"
+            return "Registrazione non riuscita: \(message)"
         case .transcriptionFailed(let message):
-            return "Transcription failed: \(message)"
+            return "Trascrizione non riuscita: \(message)"
         case .liveActivityUnavailable:
-            return "Live Activities are off, so a background dictation cannot stay alive."
+            return "Le Attività in tempo reale sono spente: la dettatura non resta attiva in sottofondo."
         case .noDictationHandler:
-            return "Dictation is not available in this process."
+            return "La dettatura qui non è disponibile."
         case .dictationBusy:
-            return "FlowBridge is still finishing the previous dictation."
+            return "Sto ancora finendo la dettatura di prima."
         }
     }
 }

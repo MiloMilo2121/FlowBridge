@@ -47,7 +47,7 @@ private struct CampoChiave: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
             Maiuscoletto(testo: titolo)
-            SecureField("Chiave \(fornitore)", text: $valore)
+            SecureField("Incolla la chiave", text: $valore)
                 .font(.mono(Carta.Testo.s))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

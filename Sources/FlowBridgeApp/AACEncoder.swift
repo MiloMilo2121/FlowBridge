@@ -17,7 +17,7 @@ actor AACEncoder {
               let input = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false
               ) else {
-            throw FlowBridgeError.recorderFailed("Unsupported microphone sample rate \(Int(sampleRate)) Hz.")
+            throw FlowBridgeError.recorderFailed("frequenza del microfono non supportata, \(Int(sampleRate)) Hz")
         }
         var description = AudioStreamBasicDescription(
             mSampleRate: sampleRate, mFormatID: kAudioFormatMPEG4AAC, mFormatFlags: 0,

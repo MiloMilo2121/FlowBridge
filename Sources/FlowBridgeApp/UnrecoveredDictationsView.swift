@@ -1,9 +1,9 @@
 import FlowBridgeShared
 import SwiftUI
 
-/// Interrupted dictations that automatic recovery gave up on. The audio is
-/// never deleted behind the user's back, so this is where it goes instead:
-/// transcribe it again, export the audio, or discard it explicitly.
+/// Le registrazioni interrotte che il recupero automatico non e' riuscito a trascrivere.
+/// L'audio non si cancella mai alle spalle di chi registra: qui si ritrascrive, si esporta
+/// o si elimina a mano.
 struct UnrecoveredDictationsView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
 
@@ -12,106 +12,62 @@ struct UnrecoveredDictationsView: View {
     @State private var lastOutcome: String?
 
     var body: some View {
-        List {
-            Section {
-                ForEach(coordinator.unrecoveredDictations, id: \.url) { recording in
-                    row(for: recording)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Carta.Spazio.s4) {
+                Text("Da trascrivere").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
+                Text("Queste registrazioni si sono interrotte e non sono state trascritte. L'audio è solo su questo iPhone e resta qui finché non lo trascrivi o lo elimini.")
+                    .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                if coordinator.unrecoveredDictations.isEmpty {
+                    Vuoto(frase: "Non c'è niente da recuperare.")
                 }
-            } footer: {
-                Text("These dictations were interrupted and could not be transcribed automatically. The audio is stored only on this iPhone and stays here until you transcribe or delete it.")
-            }
-
-            if let lastOutcome {
-                Section {
-                    Text(lastOutcome)
-                        .foregroundStyle(.secondary)
+                ForEach(coordinator.unrecoveredDictations, id: \.url) { riga(per: $0) }
+                if let lastOutcome {
+                    Text(lastOutcome).font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
             }
+            .padding(Carta.Spazio.s5)
         }
-        .overlay {
-            if coordinator.unrecoveredDictations.isEmpty {
-                ContentUnavailableView(
-                    "Nothing to recover",
-                    systemImage: "checkmark.circle",
-                    description: Text("Every interrupted dictation has been transcribed or deleted.")
-                )
-            }
-        }
-        .navigationTitle("Unrecovered dictations")
+        .suCarta()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { coordinator.refreshUnrecoveredDictations() }
         .confirmationDialog(
-            "Delete this dictation?",
-            isPresented: Binding(
-                get: { pendingDiscard != nil },
-                set: { if !$0 { pendingDiscard = nil } }
-            ),
+            "Eliminare questa registrazione?",
+            isPresented: Binding(get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } }),
             titleVisibility: .visible,
             presenting: pendingDiscard
         ) { recording in
-            Button("Delete audio", role: .destructive) {
+            Button("Elimina l'audio", role: .destructive) {
                 coordinator.discardUnrecoveredDictation(recording)
                 pendingDiscard = nil
             }
-            Button("Keep", role: .cancel) {
-                pendingDiscard = nil
-            }
+            Button("Tienila", role: .cancel) { pendingDiscard = nil }
         } message: { _ in
-            Text("This is the only copy of the recording. It cannot be recovered after deletion.")
+            Text("È l'unica copia della registrazione: dopo non si recupera.")
         }
     }
 
-    private func row(for recording: AudioSafetyBuffer.PendingRecording) -> some View {
+    private func riga(per recording: AudioSafetyBuffer.PendingRecording) -> some View {
         let isTranscribing = inFlight == recording.url
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title(for: recording))
-                Text(Duration.seconds(recording.duration).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated)))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: Carta.Spazio.s3) {
+            VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
+                Text(recording.recordedAt.map { "\(Quando.giorno($0)) · \(Quando.ora($0))" } ?? "Registrazione interrotta")
+                    .font(.titolo(Carta.Testo.base)).foregroundStyle(Carta.inchiostro)
+                Text(Quando.durata(recording.duration)).font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
             }
             .accessibilityElement(children: .combine)
-
-            Spacer()
-
-            if isTranscribing {
-                ProgressView()
-                    .frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel("Transcribing")
-            } else {
-                Button("Transcribe") {
-                    transcribe(recording)
-                }
-                .buttonStyle(.bordered)
-                .frame(minHeight: 44)
-                .disabled(inFlight != nil)
-                .accessibilityHint("Transcribes the saved audio and copies the text to the clipboard")
+            HStack(spacing: Carta.Spazio.s2) {
+                Button(isTranscribing ? "Trascrivo…" : "Trascrivi") { transcribe(recording) }
+                    .buttonStyle(StilePillola())
+                    .disabled(inFlight != nil)
+                    .accessibilityHint("Trascrive l'audio salvato e copia il testo")
+                ShareLink(item: recording.url) { Text("Esporta") }.buttonStyle(StilePillola())
+                Button("Elimina", role: .destructive) { pendingDiscard = recording }
+                    .buttonStyle(StilePillola())
+                    .disabled(isTranscribing)
             }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                pendingDiscard = recording
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
-            .disabled(isTranscribing)
-        }
-        .contextMenu {
-            ShareLink(item: recording.url) {
-                Label("Export audio", systemImage: "square.and.arrow.up")
-            }
-            Button(role: .destructive) {
-                pendingDiscard = recording
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
-            .disabled(isTranscribing)
-        }
-    }
-
-    private func title(for recording: AudioSafetyBuffer.PendingRecording) -> String {
-        guard let recordedAt = recording.recordedAt else { return "Interrupted dictation" }
-        return recordedAt.formatted(date: .abbreviated, time: .shortened)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .scheda()
     }
 
     private func transcribe(_ recording: AudioSafetyBuffer.PendingRecording) {
@@ -121,8 +77,8 @@ struct UnrecoveredDictationsView: View {
             let recovered = await coordinator.retryUnrecoveredDictation(recording)
             inFlight = nil
             lastOutcome = recovered
-                ? "Transcribed — the text is on the clipboard."
-                : coordinator.statusMessage ?? "The dictation could not be transcribed."
+                ? "Trascritta: il testo è negli appunti."
+                : coordinator.statusMessage ?? "Non si è potuta trascrivere."
         }
     }
 }

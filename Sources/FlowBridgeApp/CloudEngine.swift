@@ -118,7 +118,7 @@ actor CloudEngine {
         safetyFlushTask = nil
 
         guard let buffer = safetyBuffer, let fileURL = recordingFileURL else {
-            throw FlowBridgeError.transcriptionFailed("No recording file was produced.")
+            throw FlowBridgeError.transcriptionFailed("nessun file di registrazione")
         }
         try? await finishEncoding(into: buffer)
         // Close but KEEP the file: it is both the upload payload and the
@@ -149,7 +149,7 @@ actor CloudEngine {
             // Upload failed (offline, key revoked, provider down): the file
             // stays in the safety folder, so the next launch recovers and
             // re-transcribes this dictation. Nothing is lost.
-            liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "Cloud upload failed — dictation saved for recovery.")
+            liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "invio non riuscito, la registrazione resta sul telefono")
             throw FlowBridgeError.transcriptionFailed(error.localizedDescription)
         }
     }
@@ -204,10 +204,10 @@ actor CloudEngine {
 
     private func upload(fileURL: URL) async throws -> String {
         guard let apiKey = KeychainStore.load(.meetings) else {
-            throw FlowBridgeError.transcriptionFailed("No cloud API key is configured.")
+            throw FlowBridgeError.transcriptionFailed("manca la chiave in Impostazioni")
         }
         guard let endpoint = URL(string: FlowBridgeConstants.cloudSpeechToTextURL) else {
-            throw FlowBridgeError.transcriptionFailed("Invalid provider endpoint.")
+            throw FlowBridgeError.transcriptionFailed("indirizzo del fornitore non valido")
         }
 
         let boundary = "flowbridge-\(UUID().uuidString)"
@@ -236,7 +236,7 @@ actor CloudEngine {
 
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw FlowBridgeError.transcriptionFailed("Provider returned status \(status).")
+            throw FlowBridgeError.transcriptionFailed("il fornitore ha risposto \(status)")
         }
 
         struct ScribeResponse: Decodable {
@@ -317,7 +317,7 @@ private final class PCM16Resampler: @unchecked Sendable {
         guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000,
                                          channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: input, to: output) else {
-            throw FlowBridgeError.recorderFailed("Audio conversion for dictation unavailable.")
+            throw FlowBridgeError.recorderFailed("conversione dell'audio non disponibile")
         }
         self.output = output
         self.converter = converter
