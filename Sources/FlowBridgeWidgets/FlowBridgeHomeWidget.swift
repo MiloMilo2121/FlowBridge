@@ -64,7 +64,8 @@ private struct HomeWidgetView: View {
                     Text(entry.transcript ?? "Ancora nessuna dettatura.")
                         .font(.lettura(Carta.Testo.s))
                         .lineLimit(3)
-                        .foregroundStyle(entry.transcript == nil ? Carta.noteTesto : Carta.inchiostro)
+                        .foregroundStyle(entry.transcript == nil
+                                         ? Carta.noteTesto : Carta.inchiostro)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
