@@ -61,6 +61,7 @@
 		D03897B9691136264CDA890C /* Archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E373246E44F6ADA34C20D884 /* Archivo.ttf */; };
 		DA0ADCE1B6A33E26B528AD06 /* Voci.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB8078F4BFDC513D0549FF9 /* Voci.swift */; };
 		DA5E5ED36F8BB2653202CD75 /* CloudEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5250059818D573A35AE0D37 /* CloudEngine.swift */; };
+		DCE91C09FB09734B72B3ADA4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C3F5740251CFDF8DC6F6A766 /* Assets.xcassets */; };
 		E6D4FFBB36D53CF49FB78B71 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */; };
 		ECB67739994605BBE083DFA3 /* Carta.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C9E6636CA50629FCC32981E /* Carta.swift */; };
 		F50A90548C5BCCBE4E7D2B98 /* DictationActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AC1F7A2821AC69AFEBECAE7 /* DictationActivityAttributes.swift */; };
@@ -190,6 +191,7 @@
 		BDC8F35F4BEF7779523B7323 /* DictationLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationLiveActivity.swift; sourceTree = "<group>"; };
 		C11AE725B3ADE0516C84B25F /* QueuedAudioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuedAudioStore.swift; sourceTree = "<group>"; };
 		C232E10B9EB2EBDCB28A8EF4 /* AACEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AACEncoder.swift; sourceTree = "<group>"; };
+		C3F5740251CFDF8DC6F6A766 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C4462E4B94F0109DF4A1D7D6 /* ADTS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADTS.swift; sourceTree = "<group>"; };
 		C92AC93BA661C8358A14C9E6 /* DarwinNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarwinNotifier.swift; sourceTree = "<group>"; };
 		CA149C0EF32FD199CF8FE8DD /* FlowBridgeConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeConstants.swift; sourceTree = "<group>"; };
@@ -364,6 +366,7 @@
 				C232E10B9EB2EBDCB28A8EF4 /* AACEncoder.swift */,
 				4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */,
 				011CCCC01EDEBC51F5573C15 /* ArchivioView.swift */,
+				C3F5740251CFDF8DC6F6A766 /* Assets.xcassets */,
 				675BDFD16C278E4C6834CE04 /* AudioFileDurationReader.swift */,
 				52A6DA53B3AED992504F7365 /* Calendario.swift */,
 				D5250059818D573A35AE0D37 /* CloudEngine.swift */,
@@ -527,6 +530,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D03897B9691136264CDA890C /* Archivo.ttf in Resources */,
+				DCE91C09FB09734B72B3ADA4 /* Assets.xcassets in Resources */,
 				CC4B8C7C9088632FD3D470CE /* DMMono-Medium.ttf in Resources */,
 				5082C174F4712EDB1A1E7D43 /* OFL-Archivo.txt in Resources */,
 				FEEEACE1766CC64A2F5D26E6 /* OFL-DMMono.txt in Resources */,
