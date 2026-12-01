@@ -205,7 +205,7 @@ public extension View {
     }
 }
 
-/// Le risorse stanno nel bundle dell'app.
+/// Le risorse sono copiate in ogni target che le usa (app, widget, tastiera): Bundle.main e' il suo.
 enum Risorse {
     static func url(_ nome: String, _ estensione: String) -> URL? {
         Bundle.main.url(forResource: nome, withExtension: estensione)

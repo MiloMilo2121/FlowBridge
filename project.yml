@@ -29,6 +29,7 @@ targets:
     sources:
       - path: Sources/FlowBridgeApp
       - path: Sources/FlowBridgeAppIntents
+      - path: Sources/FlowBridgeDesign
     dependencies:
       - target: FlowBridgeShared
       - target: FlowBridgeKeyboard
@@ -69,6 +70,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources/FlowBridgeKeyboard
+      - path: Sources/FlowBridgeDesign
     dependencies:
       - target: FlowBridgeShared
     entitlements:
@@ -80,6 +82,7 @@ targets:
       path: Configuration/FlowBridgeKeyboard-Info.plist
       properties:
         CFBundleDisplayName: FlowBridge Keyboard
+        UIAppFonts: [Archivo.ttf, DMMono-Medium.ttf]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -127,6 +130,7 @@ targets:
     sources:
       - path: Sources/FlowBridgeWidgets
       - path: Sources/FlowBridgeAppIntents
+      - path: Sources/FlowBridgeDesign
     dependencies:
       - target: FlowBridgeShared
     entitlements:
@@ -138,6 +142,8 @@ targets:
       path: Configuration/FlowBridgeWidgets-Info.plist
       properties:
         CFBundleDisplayName: FlowBridge Widgets
+        # I widget e l'isola si disegnano fuori dal processo: il font va dichiarato, non registrato.
+        UIAppFonts: [Archivo.ttf, DMMono-Medium.ttf]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
