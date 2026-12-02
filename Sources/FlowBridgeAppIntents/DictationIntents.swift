@@ -18,8 +18,8 @@ import Foundation
 // LiveActivityIntent: senza, iOS rifiuta l'attivita' chiesta in sottofondo (errore «visibility»)
 // e il tasto Azione non accende mai il microfono.
 struct StartDictationIntent: AudioRecordingIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Start Dictation"
-    static let description = IntentDescription("Start FlowBridge dictation in the background, with live progress in the Dynamic Island.")
+    static let title: LocalizedStringResource = "Detta"
+    static let description = IntentDescription("Avvia o ferma la dettatura di FlowBridge, con la nuvoletta nell'isola.")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -51,8 +51,8 @@ extension StartDictationIntent: ForegroundContinuableIntent {}
 /// exposed to Shortcuts. Runs in the app process (`LiveActivityIntent`),
 /// where the recorder and the audio session live.
 struct StopDictationIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Stop Dictation"
-    static let description = IntentDescription("Stop the active FlowBridge dictation and deliver the transcript.")
+    static let title: LocalizedStringResource = "Ferma la dettatura"
+    static let description = IntentDescription("Ferma la dettatura in corso e consegna il testo.")
     static let openAppWhenRun = false
 
     @MainActor
