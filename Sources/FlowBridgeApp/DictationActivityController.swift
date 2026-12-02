@@ -16,6 +16,7 @@ import Foundation
 final class DictationActivityController {
     private var activity: Activity<DictationActivityAttributes>?
     private var tail: Task<Void, Never> = Task {}
+    private(set) var lastRefusal: String?
 
     var isActive: Bool {
         activity != nil
@@ -42,10 +43,18 @@ final class DictationActivityController {
             transcriptPreview: "",
             startedAt: startedAt
         )
-        activity = try? Activity<DictationActivityAttributes>.request(
-            attributes: DictationActivityAttributes(sessionID: sessionID, isMeeting: isMeeting),
-            content: ActivityContent(state: state, staleDate: nil)
-        )
+        do {
+            activity = try Activity<DictationActivityAttributes>.request(
+                attributes: DictationActivityAttributes(sessionID: sessionID, isMeeting: isMeeting),
+                content: ActivityContent(state: state, staleDate: nil)
+            )
+            lastRefusal = nil
+        } catch {
+            // Il motivo del rifiuto arriva fino allo schermo: senza, «sono spente» era l'unico indizio.
+            activity = nil
+            lastRefusal = String(describing: error)
+            print("Live Activity rifiutata: \(error)")
+        }
         return activity != nil
     }
 
@@ -61,8 +70,9 @@ final class DictationActivityController {
         }
     }
 
-    /// Shows the final state briefly, then dismisses.
-    func finish(transcriptPreview: String, startedAt: Date, failed: Bool = false) {
+    /// Mostra lo stato finale e poi chiude. Con `avvisa` l'isola si apre a meta' per qualche
+    /// secondo con il testo appena copiato: si legge senza aprire l'app.
+    func finish(transcriptPreview: String, startedAt: Date, failed: Bool = false, avvisa: Bool = false) {
         guard let activity else { return }
         self.activity = nil
 
@@ -71,11 +81,23 @@ final class DictationActivityController {
             transcriptPreview: transcriptPreview,
             startedAt: startedAt
         )
+        let contenuto = ActivityContent(state: state, staleDate: nil)
+        guard avvisa else {
+            enqueue {
+                await activity.end(contenuto, dismissalPolicy: .after(.now + FlowBridgeConstants.liveActivityIdleDismissSeconds))
+            }
+            return
+        }
+        // Un'attivita' chiusa sparisce subito dall'isola: prima l'aggiornamento con l'avviso, che la
+        // apre, e la chiusura qualche secondo dopo, fuori dalla coda per non frenare la sessione dopo.
         enqueue {
-            await activity.end(
-                ActivityContent(state: state, staleDate: nil),
-                dismissalPolicy: .after(.now + FlowBridgeConstants.liveActivityIdleDismissSeconds)
-            )
+            await activity.update(contenuto, alertConfiguration: AlertConfiguration(
+                title: "Copiato", body: LocalizedStringResource(stringLiteral: transcriptPreview), sound: .default
+            ))
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(FlowBridgeConstants.liveActivityIdleDismissSeconds))
+            self?.enqueue { await activity.end(contenuto, dismissalPolicy: .immediate) }
         }
     }
 

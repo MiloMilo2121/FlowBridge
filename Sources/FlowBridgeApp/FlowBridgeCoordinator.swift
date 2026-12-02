@@ -139,8 +139,12 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// not viable so the intent can fall back to opening the app.
     func startBackgroundDictation() async throws {
         switch state {
+        case .recording where activeMode == .dictation:
+            // Il tasto Azione ha un solo controllo: la seconda pressione ferma la dettatura.
+            await stopRecordingAndTranscribe()
+            return
         case .recording, .starting:
-            // Already started (or starting): the request is satisfied.
+            // Una riunione in corso non si ferma dal tasto Azione; un avvio a meta' e' gia' servito.
             return
         case .transcribing:
             // Finishing the previous dictation (or recovering one). Starting
@@ -267,6 +271,9 @@ final class FlowBridgeCoordinator: ObservableObject {
             // AudioRecordingIntent require a visible activity to keep audio.
             let activityStarted = activityController.start(sessionID: sessionID, startedAt: startedAt, isMeeting: mode == .meeting)
             if requiresActivity, !activityStarted {
+                if let motivo = activityController.lastRefusal {
+                    throw FlowBridgeError.recorderFailed("iOS non apre l'attività in tempo reale (\(motivo))")
+                }
                 throw FlowBridgeError.liveActivityUnavailable
             }
             do {
@@ -340,7 +347,8 @@ final class FlowBridgeCoordinator: ObservableObject {
             }
             state = .ready
             historyRevision += 1
-            activityController.finish(transcriptPreview: record.text, startedAt: recordingStartedAt)
+            activityController.finish(transcriptPreview: record.text, startedAt: recordingStartedAt,
+                                      avvisa: record.source != .meeting)
             HapticPlayer.transcriptReady()
             UIAccessibility.post(notification: .announcement, argument: "Trascrizione pronta")
         } catch {
