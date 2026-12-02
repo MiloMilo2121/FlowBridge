@@ -5,6 +5,9 @@ private let finestraDoppioSpazio: TimeInterval = 0.5
 private let durataAiuto: Duration = .seconds(2)
 private let testoAiuto = "Tieni premuto il tasto Azione per dettare"
 private let testoAscolto = "Ti ascolto…"
+/// Come `OsservaCampo` sul Mac: dopo una dettatura si rilegge il campo ogni 3 s per due minuti.
+private let osservaOgni: Duration = .seconds(3)
+private let osservaLetture = 40
 
 /// La vista radice: con `UIInputViewAudioFeedback` i tasti fanno il click di sistema.
 private final class Fondo: UIInputView, UIInputViewAudioFeedback {
@@ -16,6 +19,7 @@ final class KeyboardViewController: UIInputViewController {
     private var altezza: NSLayoutConstraint?
     private var ultimoSpazio = Date.distantPast
     private var aiuto: Task<Void, Never>?
+    private var osservazione: Task<Void, Never>?
     private var erroreDettatura: String?
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
@@ -179,8 +183,12 @@ final class KeyboardViewController: UIInputViewController {
 
     /// La tastiera non può usare il microfono (regola di iOS): la nuvoletta spiega come si detta.
     private func mostraAiuto() {
+        mostraMessaggioBreve(testoAiuto)
+    }
+
+    private func mostraMessaggioBreve(_ testo: String) {
         aiuto?.cancel()
-        tastiera.mostraMessaggio(testoAiuto)
+        tastiera.mostraMessaggio(testo)
         aiuto = Task { [weak self] in
             try? await Task.sleep(for: durataAiuto)
             guard !Task.isCancelled else { return }
@@ -307,8 +315,34 @@ final class KeyboardViewController: UIInputViewController {
         lastInsertedText = text
         if isFinal {
             completedSessionID = sessionID
+            osservaCorrezioni(inserito: text)
         }
         aggiornaMaiuscole()
+    }
+
+    /// Dopo una dettatura, una parola corretta a mano diventa da sola una memoria: l'app la porta
+    /// all'archivio e il Mac la scrive in memorie.jsonl. Il testo del campo resta in memoria e
+    /// non va mai su disco: ne esce al piu' la coppia.
+    private func osservaCorrezioni(inserito: String) {
+        osservazione?.cancel()
+        osservazione = Task { [weak self] in
+            var salvate = Set<Correzioni.Coppia>()
+            var proposta = Correzioni.Proposta(note: salvate)
+            for _ in 0..<osservaLetture {
+                do { try await Task.sleep(for: osservaOgni) } catch { return }
+                guard let self, self.textDocumentProxy.isSecureTextEntry != true else { return }
+                let campo = (self.textDocumentProxy.documentContextBeforeInput ?? "")
+                    + (self.textDocumentProxy.documentContextAfterInput ?? "")
+                guard let coppia = proposta.leggi(Correzioni.coppie(prima: inserito, dopo: campo)) else { continue }
+                // La voce del diario della dettatura: e' l'ultima trascrizione salvata, se e' questa.
+                let ultima = TranscriptStore.latest()
+                let dettatura = ultima?.text == inserito ? ultima?.id : nil
+                try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, dettatura: dettatura ?? UUID()))
+                salvate.insert(coppia)
+                proposta = Correzioni.Proposta(note: salvate)
+                self.mostraMessaggioBreve("Imparato: \(coppia.da) → \(coppia.a)")
+            }
+        }
     }
 
     /// True when the host field's context before the caret is consistent
