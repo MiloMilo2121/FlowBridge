@@ -105,29 +105,15 @@ actor CloudEngine {
         audioEngine = engine
     }
 
+    /// Ferma e chiude il file senza trascriverlo: la riunione va alla pipeline del Mac.
+    func stopKeepingRecording() async throws -> URL {
+        streaming?.annulla()
+        streaming = nil
+        return try await closeRecording().fileURL
+    }
+
     func stopLiveTranscription(duration: TimeInterval) async throws -> TranscriptRecord {
-        guard let sessionID = liveSessionID else {
-            throw FlowBridgeError.notRecording
-        }
-
-        stopCapture()
-        liveSessionID = nil
-
-        // Let the flush in progress land first: frames must reach the file in order.
-        safetyFlushTask?.cancel()
-        await safetyFlushTask?.value
-        safetyFlushTask = nil
-
-        guard let buffer = safetyBuffer, let fileURL = recordingFileURL else {
-            throw FlowBridgeError.transcriptionFailed("nessun file di registrazione")
-        }
-        try? await finishEncoding(into: buffer)
-        // Close but KEEP the file: it is both the upload payload and the
-        // crash/offline net.
-        await buffer.closeKeepingFile()
-        safetyBuffer = nil
-        recordingFileURL = nil
-
+        let (sessionID, fileURL) = try await closeRecording()
         let liveStore = try LiveTranscriptStore()
         let live = streaming
         streaming = nil
@@ -153,6 +139,31 @@ actor CloudEngine {
             liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "invio non riuscito, la registrazione resta sul telefono")
             throw FlowBridgeError.transcriptionFailed(error.localizedDescription)
         }
+    }
+
+    private func closeRecording() async throws -> (sessionID: UUID, fileURL: URL) {
+        guard let sessionID = liveSessionID else {
+            throw FlowBridgeError.notRecording
+        }
+
+        stopCapture()
+        liveSessionID = nil
+
+        // Let the flush in progress land first: frames must reach the file in order.
+        safetyFlushTask?.cancel()
+        await safetyFlushTask?.value
+        safetyFlushTask = nil
+
+        guard let buffer = safetyBuffer, let fileURL = recordingFileURL else {
+            throw FlowBridgeError.transcriptionFailed("nessun file di registrazione")
+        }
+        try? await finishEncoding(into: buffer)
+        // Close but KEEP the file: it is both the upload payload and the
+        // crash/offline net.
+        await buffer.closeKeepingFile()
+        safetyBuffer = nil
+        recordingFileURL = nil
+        return (sessionID, fileURL)
     }
 
     func unload() async {

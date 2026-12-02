@@ -39,6 +39,9 @@ struct SettingsView: View {
                     Maiuscoletto(testo: "Avanzate")
                     CampoChiave(titolo: "Dettatura", fornitore: "AssemblyAI, server in UE", chiave: .dictation)
                     CampoChiave(titolo: "Riunioni", fornitore: "ElevenLabs Scribe v3", chiave: .meetings)
+                    CampoChiave(titolo: "Archivio", fornitore: "Indirizzo del server", chiave: .archivioIndirizzo)
+                    CampoChiave(titolo: "Gettone dell'archivio", fornitore: "Con l'archivio le riunioni le trascrive il Mac",
+                                chiave: .archivio)
                     Text("Le chiavi restano nel portachiavi di questo iPhone.")
                         .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }

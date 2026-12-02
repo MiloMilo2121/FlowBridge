@@ -42,7 +42,8 @@ struct OggiView: View {
                 sezione("Riunioni di oggi", tutte: "Riunioni · \(riunioni.count)") {
                     RiunioniView(entries: riunioni)
                 } contenuto: {
-                    if oggi.isEmpty {
+                    ForEach(coordinator.riunioniInAttesa) { RigaInAttesa(riunione: $0) }
+                    if oggi.isEmpty && coordinator.riunioniInAttesa.isEmpty {
                         Vuoto(frase: "Premi Registra quando inizia una riunione.")
                     } else {
                         ForEach(oggi) { r in
@@ -249,6 +250,28 @@ private struct StileFerma: ButtonStyle {
             .foregroundStyle(.white)
             .frame(minHeight: 56)
             .background(Carta.errore.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+    }
+}
+
+/// Una riunione partita per il Mac: si vede subito, il testo arriva quando la pipeline ha finito.
+private struct RigaInAttesa: View {
+    let riunione: Archivio.InAttesa
+    var body: some View {
+        HStack(spacing: Carta.Spazio.s3) {
+            VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
+                Text("Riunione delle \(Quando.ora(riunione.inizio))").font(.titolo(Carta.Testo.base))
+                    .foregroundStyle(Carta.inchiostro)
+                Text(Quando.durata(riunione.durata)).font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                Maiuscoletto(testo: riunione.caricata ? "In trascrizione sul Mac" : "Sul telefono, da caricare",
+                             colore: Carta.sabbiaTesto)
+            }
+            Spacer()
+            DisegnoView(nome: riunione.caricata ? "telefono-mac" : "cerchio")
+                .frame(width: 22, height: 22).foregroundStyle(Carta.accento)
+                .accessibilityHidden(true)
+        }
+        .scheda()
+        .accessibilityElement(children: .combine)
     }
 }
 

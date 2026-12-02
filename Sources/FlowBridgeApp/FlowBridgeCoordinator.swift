@@ -52,6 +52,9 @@ final class FlowBridgeCoordinator: ObservableObject {
     private var lastActivityPushAt = Date.distantPast
     /// Bumped whenever history changes, so lists reload.
     @Published private(set) var historyRevision = 0
+    /// Le riunioni partite per la pipeline del Mac, finche' il testo non torna.
+    @Published private(set) var riunioniInAttesa: [Archivio.InAttesa] = []
+    private let archivio = Archivio()
 
     init() {
         // Handlers go in here, not in `bootstrap()`: an intent can be the
@@ -79,6 +82,18 @@ final class FlowBridgeCoordinator: ObservableObject {
         registerObservers()
         await consumePendingCommand()
         await processQueuedAudioIfNeeded()
+        await sincronizzaArchivio()
+    }
+
+    /// Un giro con l'archivio condiviso. Chiede a iOS qualche secondo in piu' se l'app va in
+    /// sottofondo a meta' caricamento.
+    // scorciatoia: una riunione lunga che non finisce di salire in quei secondi riparte da capo alla
+    // prossima apertura; se succede spesso, serve una URLSession in background.
+    func sincronizzaArchivio() async {
+        let compito = UIApplication.shared.beginBackgroundTask(withName: "archivio")
+        defer { UIApplication.shared.endBackgroundTask(compito) }
+        if let historyStore, await archivio.sincronizza(storia: historyStore) { historyRevision += 1 }
+        riunioniInAttesa = Archivio.inAttesa()
     }
 
     /// Wires App Intents to this coordinator.
@@ -155,6 +170,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         case .active:
             await consumePendingCommand()
             await processQueuedAudioIfNeeded()
+            await sincronizzaArchivio()
         case .background:
             switch state {
             case .recording:
@@ -297,6 +313,20 @@ final class FlowBridgeCoordinator: ObservableObject {
                 startedAt: recordingStartedAt
             )
 
+            if activeMode == .meeting, Archivio.configurato {
+                // La riunione la trascrive la pipeline del Mac: vocabolario, correzione, cancello.
+                let file = try await transcriber.stopKeepingRecording()
+                try Archivio.accoda(file, inizio: recordingStartedAt, durata: duration)
+                statusMessage = "Riunione inviata al Mac per la trascrizione"
+                state = .ready
+                activityController.finish(transcriptPreview: "", startedAt: recordingStartedAt)
+                HapticPlayer.transcriptReady()
+                activeMode = nil
+                refreshUnrecoveredDictations()
+                await sincronizzaArchivio()
+                await consumePendingCommand()
+                return
+            }
             let record = try await transcriber.stopLiveTranscription(duration: duration)
             try? await historyStore?.add(record)
             if record.source == .meeting {
@@ -319,6 +349,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         }
         activeMode = nil
         refreshUnrecoveredDictations()
+        Task { await sincronizzaArchivio() }
 
         // Queued-audio work (share extension) that arrived while this
         // transcription ran was left in the store: drain it now that the

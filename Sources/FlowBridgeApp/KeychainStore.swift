@@ -11,6 +11,9 @@ enum KeychainStore {
         case meetings = "providerAPIKey"
         /// AssemblyAI streaming: dictation.
         case dictation = "assemblyAIKey"
+        /// L'archivio condiviso col Mac: indirizzo e gettone (il repo e' pubblico, niente qui).
+        case archivioIndirizzo = "archivioIndirizzo"
+        case archivio = "archivioGettone"
     }
 
     static func save(_ value: String, for key: Key) {

@@ -44,6 +44,7 @@
 		785FD644CF0ABBB4C5B71EFD /* Disegno.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B57C0E1B52BEB20E74C653F /* Disegno.swift */; };
 		7AE15868C09DEC446AA8F018 /* LiveTranscriptStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92346DD44793FF6133012EB /* LiveTranscriptStore.swift */; };
 		7B56073779F0ABDD0765080E /* DictationCommandHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA7CF10ABEEB3E9B75ACA0CF /* DictationCommandHub.swift */; };
+		85674376CBA684C3F06AC222 /* VoceDiario.swift in Sources */ = {isa = PBXBuildFile; fileRef = 403D15F4BD1691B3B264D76A /* VoceDiario.swift */; };
 		87363ED49F397D22F9E0E1B7 /* FlowBridgeShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 58C58B58F6E6B43E5BA3F25F /* FlowBridgeShared.framework */; };
 		87C366F1665DC1C1DDE5F2C0 /* FlowBridgeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0A8C4B90E768974917B97D9E /* FlowBridgeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		8A165E172C388EBBE2A1B2BF /* Vestito.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD0C50EEACC065BA71FDD60 /* Vestito.swift */; };
@@ -56,6 +57,7 @@
 		98A207D93F6AA1AA5C53C449 /* UnrecoveredDictationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54DF5F13A34F23A11091A4D6 /* UnrecoveredDictationsView.swift */; };
 		9AABBC088A4A9ACDBDD1F76D /* DictationControlWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0208D6D8D2F2AA7BB27FB4B8 /* DictationControlWidget.swift */; };
 		9B2C04C9F86230A923CA0EEE /* Archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6F6A34F1D4375C0CFD722857 /* Archivo.ttf */; };
+		9C89C7F198BE3CD8FAF78F73 /* Archivio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33426EFBE9D3EE966D18C8C3 /* Archivio.swift */; };
 		A0A8A387C18B5D62ADD6A995 /* OFL-DMMono.txt in Resources */ = {isa = PBXBuildFile; fileRef = 26AE647F12673971D70619E0 /* OFL-DMMono.txt */; };
 		A4A02AACCB81EE23CC7B56E5 /* AudioSafetyBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9FCB7173B4C2474162C05C6 /* AudioSafetyBuffer.swift */; };
 		A691EAAEA84F3163C5AB37DC /* FlowBridgeShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 58C58B58F6E6B43E5BA3F25F /* FlowBridgeShared.framework */; };
@@ -181,7 +183,9 @@
 		2158A0E4CE56660008EE8CE3 /* TastieraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TastieraView.swift; sourceTree = "<group>"; };
 		253FCE496170F7FC75566588 /* DictationActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationActivityController.swift; sourceTree = "<group>"; };
 		26AE647F12673971D70619E0 /* OFL-DMMono.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-DMMono.txt"; sourceTree = "<group>"; };
+		33426EFBE9D3EE966D18C8C3 /* Archivio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Archivio.swift; sourceTree = "<group>"; };
 		399A0AEAA06EC3C5FC0410F2 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		403D15F4BD1691B3B264D76A /* VoceDiario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoceDiario.swift; sourceTree = "<group>"; };
 		4AC1F7A2821AC69AFEBECAE7 /* DictationActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationActivityAttributes.swift; sourceTree = "<group>"; };
 		4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		52A6DA53B3AED992504F7365 /* Calendario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Calendario.swift; sourceTree = "<group>"; };
@@ -365,6 +369,7 @@
 				D5649734D540433B6C860832 /* TranscriptHistoryStore.swift */,
 				00DB535FD420E969C6AE424C /* TranscriptRecord.swift */,
 				048BFA8FD28603AE6F27DE18 /* TranscriptStore.swift */,
+				403D15F4BD1691B3B264D76A /* VoceDiario.swift */,
 				5CB8078F4BFDC513D0549FF9 /* Voci.swift */,
 			);
 			path = FlowBridgeShared;
@@ -383,6 +388,7 @@
 			children = (
 				C232E10B9EB2EBDCB28A8EF4 /* AACEncoder.swift */,
 				4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */,
+				33426EFBE9D3EE966D18C8C3 /* Archivio.swift */,
 				011CCCC01EDEBC51F5573C15 /* ArchivioView.swift */,
 				C3F5740251CFDF8DC6F6A766 /* Assets.xcassets */,
 				675BDFD16C278E4C6834CE04 /* AudioFileDurationReader.swift */,
@@ -632,6 +638,7 @@
 				09F4684AAA12F2FBAFB8DAD5 /* TranscriptHistoryStore.swift in Sources */,
 				05E5BFCE4048D77AED936ADA /* TranscriptRecord.swift in Sources */,
 				BA4B572DAC67E0A46383D35A /* TranscriptStore.swift in Sources */,
+				85674376CBA684C3F06AC222 /* VoceDiario.swift in Sources */,
 				DA0ADCE1B6A33E26B528AD06 /* Voci.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -656,6 +663,7 @@
 			files = (
 				F67A3DF7DBEE5044E2D9DD4E /* AACEncoder.swift in Sources */,
 				E6D4FFBB36D53CF49FB78B71 /* AppDelegate.swift in Sources */,
+				9C89C7F198BE3CD8FAF78F73 /* Archivio.swift in Sources */,
 				402ACF1AC4F906ACCF82F564 /* ArchivioView.swift in Sources */,
 				221F2651F56146C26642D27D /* AudioFileDurationReader.swift in Sources */,
 				B9CB8CCBE09FBA4C4B59BABC /* Calendario.swift in Sources */,
