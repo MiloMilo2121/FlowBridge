@@ -25,10 +25,10 @@ struct DictationLiveActivity: Widget {
                     Tempo(stato: stato).font(.mono(Carta.Testo.m)).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Anteprima(stato: stato, righe: 2)
+                    Anteprima(stato: stato, riunione: riunione, righe: 2)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Ferma(stato: stato)
+                    Ferma(stato: stato, riunione: riunione)
                 }
             } compactLeading: {
                 Fase(stato: stato, riunione: riunione).frame(width: 20, height: 20)
@@ -94,6 +94,7 @@ private struct Tempo: View {
 
 private struct Anteprima: View {
     let stato: DictationActivityAttributes.ContentState
+    var riunione = false
     var righe = 2
 
     var body: some View {
@@ -110,7 +111,7 @@ private struct Anteprima: View {
         switch stato.phase {
         case .recording: return "Ascolto…"
         case .transcribing: return "Trascrivo…"
-        case .ready: return "Copiato"
+        case .ready: return riunione ? "Inviata al Mac per la trascrizione" : "Copiato"
         case .failed: return "Non è andata: l'audio resta sul telefono"
         }
     }
@@ -119,6 +120,7 @@ private struct Anteprima: View {
 /// «Ferma»: l'unico rosso, come nell'app.
 private struct Ferma: View {
     let stato: DictationActivityAttributes.ContentState
+    let riunione: Bool
 
     var body: some View {
         if stato.phase == .recording {
@@ -130,6 +132,14 @@ private struct Ferma: View {
                     .background(Carta.errore, in: Capsule())
             }
             .buttonStyle(.plain)
+        } else if stato.phase == .ready && !riunione {
+            // Il testo e' gia' negli appunti allo stop: qui si dice soltanto che e' fatto.
+            HStack(spacing: 6) {
+                DisegnoView(nome: "spunta", progresso: 1).frame(width: 16, height: 16)
+                Text("Copiato").font(.titolo(Carta.Testo.s))
+            }
+            .foregroundStyle(inchiostroIsola)
+            .frame(maxWidth: .infinity, minHeight: 32)
         }
     }
 }
@@ -148,8 +158,8 @@ private struct SchermataBlocco: View {
                 Spacer()
                 Tempo(stato: stato).font(.mono(Carta.Testo.s))
             }
-            Anteprima(stato: stato, righe: 3)
-            Ferma(stato: stato)
+            Anteprima(stato: stato, riunione: riunione, righe: 3)
+            Ferma(stato: stato, riunione: riunione)
         }
         .foregroundStyle(Carta.inchiostro)
         .padding(Carta.Spazio.s4)
