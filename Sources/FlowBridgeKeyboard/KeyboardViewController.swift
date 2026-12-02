@@ -3,6 +3,12 @@ import UIKit
 
 private let finestraDoppioSpazio: TimeInterval = 0.5
 private let durataAiuto: Duration = .seconds(2)
+private let durataImparato: Duration = .seconds(4)
+/// L'ultima sessione in cui una tastiera ha gia' scritto. iOS ricrea la tastiera ogni volta che
+/// ricompare: senza questo ricordo condiviso, tornando a FlowBridge la dettatura rientrava una seconda volta.
+private let sessioneToccataKey = "tastieraSessioneToccata"
+/// Una dettatura finita da piu' di cosi' non si inserisce: e' di un altro momento, non di questo campo.
+private let finaleRecenteSecondi: TimeInterval = 30
 private let testoAiuto = "Tieni premuto il tasto Azione per dettare"
 private let testoAscolto = "Ti ascolto…"
 /// Come `OsservaCampo` sul Mac: dopo una dettatura si rilegge il campo ogni 3 s per due minuti.
@@ -186,11 +192,11 @@ final class KeyboardViewController: UIInputViewController {
         mostraMessaggioBreve(testoAiuto)
     }
 
-    private func mostraMessaggioBreve(_ testo: String) {
+    private func mostraMessaggioBreve(_ testo: String, per durata: Duration = durataAiuto) {
         aiuto?.cancel()
         tastiera.mostraMessaggio(testo)
         aiuto = Task { [weak self] in
-            try? await Task.sleep(for: durataAiuto)
+            try? await Task.sleep(for: durata)
             guard !Task.isCancelled else { return }
             self?.aiuto = nil
             self?.aggiornaBarra()
@@ -254,6 +260,13 @@ final class KeyboardViewController: UIInputViewController {
             completedSessionID = nil
             liveInsertAborted = false
             lastSessionID = snapshot.sessionID
+            let vecchia = snapshot.isFinal && snapshot.updatedAt < Date().addingTimeInterval(-finaleRecenteSecondi)
+            if Self.sessioneToccata == snapshot.sessionID || vecchia {
+                // Un'altra istanza di questa tastiera l'ha gia' scritta: il campo non si tocca piu'.
+                liveInsertAborted = true
+                completedSessionID = snapshot.sessionID
+                return
+            }
         }
 
         // An error snapshot carries the message in `previewText` and an
@@ -310,7 +323,13 @@ final class KeyboardViewController: UIInputViewController {
 
     /// L'unico punto in cui il testo dettato entra nel campo: a pezzi mentre arriva, e per
     /// l'ultima volta con `isFinal`. Il controllo delle correzioni si aggancia qui.
+    private static var sessioneToccata: UUID? {
+        get { (try? SharedContainer.userDefaults())?.string(forKey: sessioneToccataKey).flatMap(UUID.init) }
+        set { (try? SharedContainer.userDefaults())?.set(newValue?.uuidString, forKey: sessioneToccataKey) }
+    }
+
     private func insertDictatedText(_ text: String, isFinal: Bool, sessionID: UUID) {
+        if Self.sessioneToccata != sessionID { Self.sessioneToccata = sessionID }
         applyIncrementalDiff(from: lastInsertedText, to: text)
         lastInsertedText = text
         if isFinal {
@@ -340,7 +359,9 @@ final class KeyboardViewController: UIInputViewController {
                 try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, dettatura: dettatura ?? UUID()))
                 salvate.insert(coppia)
                 proposta = Correzioni.Proposta(note: salvate)
-                self.mostraMessaggioBreve("Imparato: \(coppia.da) → \(coppia.a)")
+                self.mostraMessaggioBreve("✓ Imparato: \(coppia.da) → \(coppia.a)", per: durataImparato)
+                // La vibrazione si sente anche guardando il testo e non la tastiera.
+                if self.hasFullAccess { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             }
         }
     }
