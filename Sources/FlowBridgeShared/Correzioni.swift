@@ -32,11 +32,16 @@ public enum Correzioni {
             }
         }
         let restaA = a.indices.filter { !tolte.contains($0) }, restaB = b.indices.filter { !messe.contains($0) }
-        let uguali = Array(zip(restaA, restaB))
+        // L'inizio e la fine contano come parti uguali: in un messaggio breve la parola sbagliata e'
+        // spesso la prima o l'ultima. Al bordo pero' «verso» non puo' crescere: il testo scritto dopo
+        // la dettatura non deve finire nella coppia.
+        let uguali = [(-1, -1)] + Array(zip(restaA, restaB)) + [(a.count, b.count)]
         var trovate: [Coppia] = []
         for (p, q) in zip(uguali, uguali.dropFirst()) {
             let da = a[(p.0 + 1)..<q.0], verso = b[(p.1 + 1)..<q.1]
             guard !da.isEmpty, !verso.isEmpty, da.count <= maxParole, verso.count <= maxParole else { continue }
+            let alBordo = p.0 == -1 || q.0 == a.count
+            if alBordo && verso.count > da.count { continue }
             let x = nudo(da), y = nudo(verso)
             // Un turno rinominato («Speaker B:» → «Luka:») non e' un termine sbagliato.
             if da.contains(where: { $0.hasSuffix(":") }) || verso.contains(where: { $0.hasSuffix(":") }) { continue }

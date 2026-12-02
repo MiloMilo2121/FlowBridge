@@ -23,4 +23,14 @@ final class CorrezioniTests: XCTestCase {
     func testUnaParolaMinuscolaQualunqueNonEUnTermine() {
         XCTAssertEqual(Correzioni.coppie(prima: "vado a casa domani", dopo: "vado a scuola domani"), [])
     }
+
+    /// In un messaggio breve la parola sbagliata e' spesso la prima o l'ultima.
+    func testLaParolaAlBordoDelMessaggioSiVede() {
+        let ok = [("Ti scrivo da useful", "Ti scrivo da Iusful"), ("useful ha chiamato", "Iusful ha chiamato")]
+        for (prima, dopo) in ok {
+            XCTAssertEqual(Correzioni.coppie(prima: prima, dopo: dopo), [.init(da: "useful", a: "Iusful")])
+        }
+        // Una parola aggiunta in fondo, dopo la correzione, non entra nella coppia.
+        XCTAssertEqual(Correzioni.coppie(prima: "Ti scrivo da useful", dopo: "Ti scrivo da Iusful Grazie"), [])
+    }
 }
