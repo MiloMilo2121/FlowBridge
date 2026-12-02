@@ -72,7 +72,8 @@ final class DictationActivityController {
 
     /// Mostra lo stato finale e poi chiude. Con `avvisa` l'isola si apre a meta' per qualche
     /// secondo con il testo appena copiato: si legge senza aprire l'app.
-    func finish(transcriptPreview: String, startedAt: Date, failed: Bool = false, avvisa: Bool = false) {
+    func finish(transcriptPreview: String, startedAt: Date, failed: Bool = false,
+                avvisa: Bool = false, copiato: Bool = false) {
         guard let activity else { return }
         self.activity = nil
 
@@ -92,7 +93,7 @@ final class DictationActivityController {
         // apre, e la chiusura qualche secondo dopo, fuori dalla coda per non frenare la sessione dopo.
         enqueue {
             await activity.update(contenuto, alertConfiguration: AlertConfiguration(
-                title: "Copiato", body: LocalizedStringResource(stringLiteral: transcriptPreview), sound: .default
+                title: copiato ? "Copiato" : "Pronta", body: LocalizedStringResource(stringLiteral: transcriptPreview), sound: .default
             ))
         }
         Task { [weak self] in

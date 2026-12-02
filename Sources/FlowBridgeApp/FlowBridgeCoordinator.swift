@@ -1,6 +1,7 @@
 import FlowBridgeShared
 import SwiftUI
 import UIKit
+import os
 
 @MainActor
 final class FlowBridgeCoordinator: ObservableObject {
@@ -159,6 +160,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         // Without a Live Activity the system stops background audio, so this
         // path is only viable if the activity can actually go up.
         guard activityController.isAvailable else {
+            Self.log.error("attività in tempo reale non autorizzate per FlowBridge")
             throw FlowBridgeError.liveActivityUnavailable
         }
 
@@ -334,6 +336,7 @@ final class FlowBridgeCoordinator: ObservableObject {
                 await consumePendingCommand()
                 return
             }
+            var copiato = false
             let record = try await transcriber.stopLiveTranscription(duration: duration)
             try? await historyStore?.add(record)
             if record.source == .meeting {
@@ -342,13 +345,13 @@ final class FlowBridgeCoordinator: ObservableObject {
                 // Only dictations go to the clipboard and the keyboard.
                 try transcriptStore?.save(record)
                 lastTranscript = record
-                UIPasteboard.general.string = record.text
-                statusMessage = "Copiato"
+                copiato = Self.copia(record.text)
+                statusMessage = copiato ? "Copiato" : "Pronta: la inserisce la tastiera FlowBridge"
             }
             state = .ready
             historyRevision += 1
             activityController.finish(transcriptPreview: record.text, startedAt: recordingStartedAt,
-                                      avvisa: record.source != .meeting)
+                                      avvisa: record.source != .meeting, copiato: copiato)
             HapticPlayer.transcriptReady()
             UIAccessibility.post(notification: .announcement, argument: "Trascrizione pronta")
         } catch {
@@ -580,10 +583,21 @@ final class FlowBridgeCoordinator: ObservableObject {
         }
     }
 
+    /// Negli appunti solo con l'app in primo piano: da sottofondo iOS li nega (PBErrorDomain 10) e
+    /// il vecchio contenuto resterebbe li', mentre l'isola direbbe «Copiato».
+    private static func copia(_ testo: String) -> Bool {
+        guard UIApplication.shared.applicationState == .active else { return false }
+        UIPasteboard.general.string = testo
+        return true
+    }
+
+    private static let log = Logger(subsystem: "com.marcomilanello.flowbridge", category: "dettatura")
+
     private func fail(_ error: Error) {
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         state = .failed(message)
         statusMessage = message
         HapticPlayer.failed()
+        Self.log.error("\(message, privacy: .public)")
     }
 }

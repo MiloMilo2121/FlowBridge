@@ -111,7 +111,7 @@ private struct Anteprima: View {
         switch stato.phase {
         case .recording: return "Ascolto…"
         case .transcribing: return "Trascrivo…"
-        case .ready: return riunione ? "Inviata al Mac per la trascrizione" : "Copiato"
+        case .ready: return riunione ? "Inviata al Mac per la trascrizione" : "Pronta"
         case .failed: return "Non è andata: l'audio resta sul telefono"
         }
     }
@@ -133,10 +133,10 @@ private struct Ferma: View {
             }
             .buttonStyle(.plain)
         } else if stato.phase == .ready && !riunione {
-            // Il testo e' gia' negli appunti allo stop: qui si dice soltanto che e' fatto.
+            // Il testo e' pronto: negli appunti se l'app era aperta, altrimenti lo inserisce la tastiera.
             HStack(spacing: 6) {
                 DisegnoView(nome: "spunta", progresso: 1).frame(width: 16, height: 16)
-                Text("Copiato").font(.titolo(Carta.Testo.s))
+                Text("Pronta").font(.titolo(Carta.Testo.s))
             }
             .foregroundStyle(inchiostroIsola)
             .frame(maxWidth: .infinity, minHeight: 32)

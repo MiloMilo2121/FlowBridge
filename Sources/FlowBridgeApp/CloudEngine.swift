@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import FlowBridgeShared
 import Foundation
 
@@ -7,6 +8,7 @@ import Foundation
 /// dictation is also streamed live to AssemblyAI (EU), so the text is ready
 /// at release. On any failure the file stays and the next launch retries it.
 actor CloudEngine {
+    private static let log = Logger(subsystem: "com.marcomilanello.flowbridge", category: "audio")
     enum Mode: Sendable {
         case meeting
         case dictation
@@ -58,8 +60,19 @@ actor CloudEngine {
         )
 
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .spokenAudio, options: [.allowBluetoothHFP, .duckOthers])
-        try session.setActive(true, options: [])
+        // Solo registrazione: .spokenAudio e .duckOthers valgono per la riproduzione, e sul telefono vero
+        // la sessione li rifiuta (OSStatus -50) mentre il simulatore li accetta.
+        try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+        do {
+            try session.setActive(true, options: [])
+        } catch {
+            // In sottofondo iOS puo' negare una sessione che interrompe l'audio degli altri:
+            // si riprova mescolandosi, che registra uguale e lascia suonare la musica.
+            Self.log.error("sessione audio negata: \((error as NSError).code, privacy: .public)")
+            try session.setCategory(.playAndRecord, mode: .default,
+                                    options: [.allowBluetoothHFP, .mixWithOthers, .defaultToSpeaker])
+            try session.setActive(true, options: [])
+        }
 
         let engine = AVAudioEngine()
         let input = engine.inputNode

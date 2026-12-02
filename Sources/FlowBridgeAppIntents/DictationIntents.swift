@@ -15,7 +15,9 @@ import Foundation
 /// This file is compiled into both the app and the widget extension; the
 /// system always executes the intents in the app process, where
 /// `DictationCommandHub` has handlers registered.
-struct StartDictationIntent: AudioRecordingIntent {
+// LiveActivityIntent: senza, iOS rifiuta l'attivita' chiesta in sottofondo (errore «visibility»)
+// e il tasto Azione non accende mai il microfono.
+struct StartDictationIntent: AudioRecordingIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Start Dictation"
     static let description = IntentDescription("Start FlowBridge dictation in the background, with live progress in the Dynamic Island.")
 
