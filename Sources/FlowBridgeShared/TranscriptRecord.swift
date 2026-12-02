@@ -18,6 +18,8 @@ public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
     public let createdAt: Date
     public let audioDuration: TimeInterval
     public let source: Source
+    /// Il titolo della call che arriva dal Mac; le riunioni del telefono non ne hanno.
+    public let title: String?
 
     public init(
         id: UUID = UUID(),
@@ -25,7 +27,8 @@ public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
         language: String,
         createdAt: Date = Date(),
         audioDuration: TimeInterval,
-        source: Source
+        source: Source,
+        title: String? = nil
     ) {
         self.id = id
         self.text = text
@@ -33,6 +36,7 @@ public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
         self.createdAt = createdAt
         self.audioDuration = audioDuration
         self.source = source
+        self.title = title
     }
 }
 

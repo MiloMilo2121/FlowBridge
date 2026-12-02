@@ -70,6 +70,24 @@ final class TranscriptHistoryStoreTests: XCTestCase {
         XCTAssertFalse(all.contains { $0.record.text == "entry-1" })
     }
 
+    /// Dal Mac arrivano le stesse voci a ogni giro: niente doppioni, e una lapide toglie la voce.
+    func testMergeNonDuplicaETogliLeCancellate() async throws {
+        let store = try makeStore()
+        let locale = record(text: "dal telefono")
+        try await store.add(locale)
+        let dalMac = TranscriptRecord(text: "dal Mac", language: "it", createdAt: Date(timeIntervalSinceNow: -60),
+                                      audioDuration: 1, source: .meeting)
+        let primo = try await store.merge([dalMac, locale])
+        let secondo = try await store.merge([dalMac])
+        XCTAssertTrue(primo)
+        XCTAssertFalse(secondo)
+        var testi = await store.all().map(\.record.text)
+        XCTAssertEqual(testi, ["dal telefono", "dal Mac"])
+        try await store.merge([], removing: [dalMac.id])
+        testi = await store.all().map(\.record.text)
+        XCTAssertEqual(testi, ["dal telefono"])
+    }
+
     private func makeStore() throws -> TranscriptHistoryStore {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("history-\(UUID().uuidString).json")

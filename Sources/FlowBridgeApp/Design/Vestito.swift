@@ -155,5 +155,5 @@ extension TranscriptRecord {
     // scorciatoia: un recupero non sa se era una dettatura; finisce fra le riunioni, che sono le lunghe.
     var isMeeting: Bool { source == .meeting || source == .recovered }
 
-    var titolo: String { "Riunione delle \(Quando.ora(createdAt))" }
+    var titolo: String { title ?? "Riunione delle \(Quando.ora(createdAt))" }
 }

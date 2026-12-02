@@ -27,7 +27,8 @@ public enum FlowBridgeConstants {
     /// File name of the transcript history JSON in the App Group container.
     public static let historyFileName = "TranscriptHistory.json"
     /// Maximum records kept in the local history.
-    public static let historyCapacity = 200
+    // Con l'archivio condiviso ci sono anche le registrazioni del Mac: 200 bastavano a una settimana.
+    public static let historyCapacity = 1_000
 
     // MARK: Cloud engine
 
