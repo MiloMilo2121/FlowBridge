@@ -98,7 +98,9 @@ actor CloudEngine {
         }
 
         // The session opens while the user speaks: the handshake costs nothing at release.
-        let live = mode == .dictation ? KeychainStore.load(.dictation).map { Streaming(chiave: $0, termini: []) } : nil
+        let live = mode == .dictation ? KeychainStore.load(.dictation).map {
+            Streaming(chiave: $0, termini: UserDefaults.standard.stringArray(forKey: Archivio.paroleKey) ?? [])
+        } : nil
         let resampler = try live.map { _ in try PCM16Resampler(from: format) }
         live?.apri()
         streaming = live

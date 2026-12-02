@@ -37,4 +37,23 @@ final class VoceDiarioTests: XCTestCase {
         let tornato = try JSONDecoder().decode(VoceDiario.self, from: dati).record
         XCTAssertEqual(tornato, originale)
     }
+
+    /// Se le parole diventassero una dettatura, il vocabolario intero comparirebbe nel Diario.
+    func testLeParoleNonSiMostranoMaArrivanoAllaDettatura() throws {
+        let json = #"{"schema":1,"id":"1B0E3C2A-7D41-4F8E-9A16-2C4E6B8D0F13","quando":"2026-12-02T21:05:00+01:00","dispositivo":"mac","tipo":"parole","testo":"Iusful\nNewco"}"#
+        let voce = try JSONDecoder().decode(VoceDiario.self, from: Data(json.utf8))
+        XCTAssertNil(voce.record)
+        XCTAssertEqual(voce.parole, ["Iusful", "Newco"])
+    }
+
+    /// Dopo «Ripassa» la stessa riunione non deve comparire due volte.
+    func testDellaStessaRiunioneResteSoloLUltimoTesto() {
+        func call(_ testo: String) -> TranscriptRecord {
+            TranscriptRecord(text: testo, language: "it", audioDuration: 60, source: .meeting, fingerprint: "ab")
+        }
+        let vecchia = call("prima"), nuova = call("ripassata")
+        let (tenere, togliere) = VoceDiario.ultimePerImpronta([nuova], esistenti: [vecchia])
+        XCTAssertEqual(tenere.map(\.text), ["ripassata"])
+        XCTAssertEqual(togliere, [vecchia.id])
+    }
 }

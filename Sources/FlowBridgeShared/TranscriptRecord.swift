@@ -20,6 +20,9 @@ public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
     public let source: Source
     /// Il titolo della call che arriva dal Mac; le riunioni del telefono non ne hanno.
     public let title: String?
+    /// Lo sha256 dell'audio, per le riunioni trascritte dal Mac: due testi della stessa registrazione
+    /// (dopo «Ripassa») hanno la stessa impronta, e se ne mostra uno solo.
+    public let fingerprint: String?
 
     public init(
         id: UUID = UUID(),
@@ -28,7 +31,8 @@ public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
         createdAt: Date = Date(),
         audioDuration: TimeInterval,
         source: Source,
-        title: String? = nil
+        title: String? = nil,
+        fingerprint: String? = nil
     ) {
         self.id = id
         self.text = text
@@ -37,6 +41,7 @@ public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
         self.audioDuration = audioDuration
         self.source = source
         self.title = title
+        self.fingerprint = fingerprint
     }
 }
 

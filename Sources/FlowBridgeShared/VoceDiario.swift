@@ -66,13 +66,36 @@ public struct VoceDiario: Codable, Equatable, Sendable {
 
     public var eLapide: Bool { cancellataIl != nil }
 
-    /// Il record da mostrare, o nil per una lapide o una call senza testo (che resta sul Mac).
+    private static let tipiDaMostrare: Set<String> = ["call", "dettatura", "nota"]
+
+    /// Il record da mostrare, o nil per una lapide, una call senza testo (che resta sul Mac), una
+    /// correzione o l'elenco delle parole.
     public var record: TranscriptRecord? {
-        guard !eLapide, let testo, !testo.isEmpty, let quando,
+        guard !eLapide, Self.tipiDaMostrare.contains(tipo ?? ""), let testo, !testo.isEmpty, let quando,
               let data = Self.data.date(from: quando) ?? Self.dataFrazioni.date(from: quando) else { return nil }
         return TranscriptRecord(
             id: id, text: testo, language: lingua ?? "it", createdAt: data,
-            audioDuration: durataS ?? 0, source: tipo == "call" ? .meeting : .microphone, title: titolo
+            audioDuration: durataS ?? 0, source: tipo == "call" ? .meeting : .microphone, title: titolo,
+            fingerprint: impronta
         )
+    }
+
+    /// Le parole del vocabolario che il Mac pubblica (una per riga), per la dettatura del telefono.
+    public var parole: [String]? {
+        guard tipo == "parole", let testo else { return nil }
+        return testo.split(whereSeparator: \.isNewline).map(String.init)
+    }
+
+    /// Una riunione rifatta con «Ripassa» arriva come una seconda call con la stessa impronta: si
+    /// tiene l'ultima arrivata, e si tolgono le altre gia' in cronologia.
+    public static func ultimePerImpronta(_ nuovi: [TranscriptRecord], esistenti: [TranscriptRecord])
+        -> (tenere: [TranscriptRecord], togliere: Set<UUID>) {
+        var ultima: [String: UUID] = [:]
+        for r in nuovi { if let f = r.fingerprint { ultima[f] = r.id } }
+        let tenere = nuovi.filter { r in r.fingerprint.map { ultima[$0] == r.id } ?? true }
+        let togliere = (esistenti + nuovi).filter { r in
+            r.fingerprint.flatMap { ultima[$0] }.map { $0 != r.id } ?? false
+        }
+        return (tenere, Set(togliere.map(\.id)))
     }
 }

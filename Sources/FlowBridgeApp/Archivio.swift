@@ -20,6 +20,8 @@ actor Archivio {
     private static let cartellaNome = "RiunioniInAttesa"
     private static let cursoreKey = "archivioCursore"
     private static let inviateKey = "archivioInviate"
+    /// Le parole del vocabolario dal Mac: le legge la dettatura come keyterms.
+    static let paroleKey = "archivioParole"
     private static let pezzo = 1 << 20
     private let session = URLSession(configuration: .ephemeral)
     private var inCorso = false
@@ -155,9 +157,13 @@ actor Archivio {
             let (dati, risposta) = try await session.data(for: richiesta)
             guard (risposta as? HTTPURLResponse)?.statusCode == 200 else { return cambiata }
             let pagina = try JSONDecoder().decode(Pagina.self, from: dati)
-            let records = pagina.voci.compactMap(\.record)
-            let cancellate = Set(pagina.voci.filter(\.eLapide).map(\.id))
+            let esistenti = await storia.all().map(\.record)
+            let (records, rifatte) = VoceDiario.ultimePerImpronta(pagina.voci.compactMap(\.record), esistenti: esistenti)
+            let cancellate = Set(pagina.voci.filter(\.eLapide).map(\.id)).union(rifatte)
             if try await storia.merge(records, removing: cancellate) { cambiata = true }
+            if let parole = pagina.voci.last(where: { $0.parole != nil })?.parole {
+                UserDefaults.standard.set(parole, forKey: Self.paroleKey)
+            }
             // Arrivate da fuori: non vanno rimandate al server.
             var inviate = UserDefaults.standard.stringArray(forKey: Self.inviateKey) ?? []
             inviate += pagina.voci.map(\.id.uuidString)
