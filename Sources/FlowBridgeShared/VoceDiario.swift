@@ -17,9 +17,13 @@ public struct VoceDiario: Codable, Equatable, Sendable {
     public var impronta: String?
     /// C'e' solo nelle lapidi: la voce con questo id e' stata cancellata.
     public var cancellataIl: String?
+    /// Solo nelle correzioni: la parola sbagliata, quella giusta, e la dettatura dov'era.
+    public var da: String?
+    public var a: String?
+    public var call: String?
 
     enum CodingKeys: String, CodingKey {
-        case schema, id, quando, dispositivo, tipo, testo, titolo, lingua, motore, impronta
+        case schema, id, quando, dispositivo, tipo, testo, titolo, lingua, motore, impronta, da, a, call
         case durataS = "durata_s", cancellataIl = "cancellata_il"
     }
 
@@ -47,6 +51,17 @@ public struct VoceDiario: Codable, Equatable, Sendable {
         durataS = record.audioDuration
         lingua = record.language
         motore = "cloud"
+    }
+
+    /// Una parola corretta a mano dopo una dettatura: il Mac la scrive in memorie.jsonl.
+    public init(correzione: Correzioni.Coppia, dettatura: UUID, quando data: Date = Date()) {
+        id = UUID()
+        quando = Self.data.string(from: data)
+        dispositivo = "iphone"
+        tipo = "correzione"
+        da = correzione.da
+        a = correzione.a
+        call = "dettatura:\(dettatura.uuidString)"
     }
 
     public var eLapide: Bool { cancellataIl != nil }
