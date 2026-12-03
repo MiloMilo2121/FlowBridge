@@ -4,20 +4,21 @@ import UIKit
 // La tastiera italiana di iOS, disegnata e toccata a mano: lettere, numeri, simboli, accenti
 // tenendo premuto, cursore sulla barra spaziatrice, più il tasto nuvoletta della dettatura.
 
-private let altezzaTasto: CGFloat = 43
+// Misure prese al pixel dalla tastiera di Apple su iPhone Air (420 pt): tasto 35x45, passo 56.
+private let altezzaTasto: CGFloat = 45
 private let altezzaTastoOrizzontale: CGFloat = 33
 private let spazioRighe: CGFloat = 11
 private let spazioRigheOrizzontale: CGFloat = 6
 private let spazioTasti: CGFloat = 6
-private let margineLati: CGFloat = 3
+private let margineLati: CGFloat = 7
 private let margineSopra: CGFloat = 8
-private let margineSotto: CGFloat = 4
+private let margineSotto: CGFloat = 7
 private let altezzaBarra: CGFloat = 34
 private let altezzaBarraOrizzontale: CGFloat = 26
 private let raggioTasto: CGFloat = 6
 /// I tasti funzione larghi quanto 1,3 lettere, come «123» e maiuscole su iOS.
 private let quotaFunzione: CGFloat = 1.3
-private let quotaInvio: CGFloat = 2.5
+private let quotaInvio: CGFloat = 2.75
 
 private let attesaVarianti: TimeInterval = 0.4
 private let attesaCursore: TimeInterval = 0.35
