@@ -10,6 +10,8 @@ private let sessioneToccataKey = "tastieraSessioneToccata"
 /// Una dettatura finita da piu' di cosi' non si inserisce: e' di un altro momento, non di questo campo.
 private let finaleRecenteSecondi: TimeInterval = 30
 private let testoAiuto = "Tieni premuto il tasto Azione per dettare"
+private let testoSenzaAccesso = "Per dettare dalla tastiera: Impostazioni → FlowBridge → Tastiere → Accesso completo"
+private let urlDetta = "flowbridge://detta"
 private let testoAscolto = "Ti ascolto…"
 /// Come `OsservaCampo` sul Mac: dopo una dettatura si rilegge il campo ogni 3 s per due minuti.
 private let osservaOgni: Duration = .seconds(3)
@@ -70,11 +72,18 @@ final class KeyboardViewController: UIInputViewController {
             cancellaParola: { [weak self] in self?.cancellaParola() },
             spazio: { [weak self] in self?.spazio() },
             invio: { [weak self] in self?.invio() },
-            nuvoletta: { [weak self] in self?.mostraAiuto() },
+            nuvoletta: { [weak self] in self?.detta() },
             globo: { [weak self] in self?.advanceToNextInputMode() },
             sposta: { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) },
             ricalcola: { [weak self] in self?.aggiornaMaiuscole() }
         )
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // I gesti di sistema ai bordi (Home, Centro di Controllo) trattengono il tocco ~0,3 s prima di
+        // passarlo: i tasti vicino al bordo sembravano lenti. Le tastiere di Apple non hanno l'attesa.
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -187,9 +196,31 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - La barra sopra i tasti
 
-    /// La tastiera non può usare il microfono (regola di iOS): la nuvoletta spiega come si detta.
-    private func mostraAiuto() {
-        mostraMessaggioBreve(testoAiuto)
+    /// La nuvoletta avvia o ferma la dettatura. La tastiera non puo' usare il microfono (regola di
+    /// iOS): lo chiede all'app. Se l'app ha il microfono pronto basta un comando; altrimenti si apre
+    /// un attimo FlowBridge, che lo accende, e si torna indietro con «◀» in alto a sinistra.
+    private func detta() {
+        guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
+        try? PendingCommandStore().write(.toggleRecording)
+        let fino = (try? SharedContainer.userDefaults())?.double(forKey: FlowBridgeConstants.microfonoProntoFinoKey) ?? 0
+        if tastiera.ascolto || fino > Date().timeIntervalSince1970 { return }
+        if !apriApp() { mostraMessaggioBreve(testoAiuto) }
+    }
+
+    /// Le estensioni non hanno `UIApplication.shared`: l'app si raggiunge risalendo la catena dei responder.
+    private func apriApp() -> Bool {
+        guard let url = URL(string: urlDetta) else { return false }
+        let selettore = NSSelectorFromString("openURL:options:completionHandler:")
+        var r: UIResponder? = self
+        while let corrente = r {
+            if let app = corrente as? UIApplication, app.responds(to: selettore) {
+                typealias Apri = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                unsafeBitCast(app.method(for: selettore), to: Apri.self)(app, selettore, url as NSURL, [:], nil)
+                return true
+            }
+            r = corrente.next
+        }
+        return false
     }
 
     private func mostraMessaggioBreve(_ testo: String, per durata: Duration = durataAiuto) {

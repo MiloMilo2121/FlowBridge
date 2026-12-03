@@ -49,6 +49,11 @@ public enum FlowBridgeConstants {
     /// Keyboard live updates are Darwin-notification driven; this slow
     /// refresh covers a missed notification.
     public static let keyboardSafetyRefreshInterval: TimeInterval = 2.0
+    /// Dopo una dettatura il microfono resta pronto (pallino arancione) per la prossima: da sottofondo
+    /// iOS lascia ripartire solo un'app che ha gia' l'audio aperto. Come la «Flow session» di Wispr Flow.
+    public static let microfonoProntoSecondi: TimeInterval = 5 * 60
+    /// Fino a quando il microfono e' pronto (secondi dal 1970), letto dalla tastiera.
+    public static let microfonoProntoFinoKey = "microfonoProntoFino"
 
     public static let safetyBufferDirectoryName = "SafetyBuffer"
     /// AAC bitrate: transparent for speech, ~29 MB per hour.

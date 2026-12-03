@@ -38,10 +38,35 @@ actor CloudEngine {
         )
     }
 
+    /// Il microfono acceso senza registrare: tiene viva la sessione audio, cosi' la prossima dettatura
+    /// parte anche da sottofondo e senza l'attesa d'avvio.
+    private var pronto: AVAudioEngine?
+
+    func tieniProntoIlMicrofono() throws {
+        guard audioEngine == nil, pronto == nil else { return }
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        input.installTap(onBus: 0, bufferSize: 4_096, format: input.outputFormat(forBus: 0)) { _, _ in }
+        try engine.start()
+        pronto = engine
+    }
+
+    func spegniIlMicrofono() {
+        pronto?.inputNode.removeTap(onBus: 0)
+        pronto?.stop()
+        pronto = nil
+        guard audioEngine == nil else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     func startLiveTranscription(sessionID: UUID, mode: Mode) async throws {
         guard audioEngine == nil else {
             throw FlowBridgeError.alreadyRecording
         }
+        // La sessione resta attiva: si ferma solo il motore d'attesa e parte quello che registra.
+        pronto?.inputNode.removeTap(onBus: 0)
+        pronto?.stop()
+        pronto = nil
         // No key check here: without one the recording still happens and the file
         // is kept for a later upload, so a meeting is never refused.
         self.mode = mode
@@ -161,8 +186,10 @@ actor CloudEngine {
             throw FlowBridgeError.notRecording
         }
 
-        stopCapture()
+        stopCapture(chiudiSessione: false)
         liveSessionID = nil
+        // Subito, prima della trascrizione: senza audio acceso iOS sospende l'app in sottofondo.
+        if mode == .dictation { try? tieniProntoIlMicrofono() } else { spegniIlMicrofono() }
 
         // Let the flush in progress land first: frames must reach the file in order.
         safetyFlushTask?.cancel()
@@ -220,11 +247,13 @@ actor CloudEngine {
         }
     }
 
-    private func stopCapture() {
+    /// Con `chiudiSessione: false` la sessione audio resta aperta: chi ferma decide se tenere pronto il
+    /// microfono o spegnerlo (`tieniProntoIlMicrofono` / `spegniIlMicrofono`).
+    private func stopCapture(chiudiSessione: Bool = true) {
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine?.stop()
         audioEngine = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if chiudiSessione { spegniIlMicrofono() }
     }
 
     // MARK: - Upload

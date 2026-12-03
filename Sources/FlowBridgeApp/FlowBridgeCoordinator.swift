@@ -56,6 +56,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// Le riunioni partite per la pipeline del Mac, finche' il testo non torna.
     @Published private(set) var riunioniInAttesa: [Archivio.InAttesa] = []
     private let archivio = Archivio()
+    private var microfonoProntoTask: Task<Void, Never>?
 
     init() {
         // Handlers go in here, not in `bootstrap()`: an intent can be the
@@ -305,6 +306,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         maxDurationTask?.cancel()
         recordingElapsed = nil
         HapticPlayer.listeningStopped()
+        if activeMode == .dictation { tieniProntoIlMicrofono() }
 
         let recordingStartedAt: Date
         if case .recording(let startedAt) = state {
@@ -366,6 +368,21 @@ final class FlowBridgeCoordinator: ObservableObject {
         // transcription ran was left in the store: drain it now that the
         // coordinator is free, instead of waiting for the next activation.
         await consumePendingCommand()
+    }
+
+    /// Il microfono resta pronto qualche minuto dopo una dettatura (lo accende il motore allo stop):
+    /// la tastiera lo sa dalla data scritta qui, e allo scadere si spegne.
+    private func tieniProntoIlMicrofono() {
+        let fino = Date().addingTimeInterval(FlowBridgeConstants.microfonoProntoSecondi)
+        try? SharedContainer.userDefaults().set(fino.timeIntervalSince1970,
+                                                forKey: FlowBridgeConstants.microfonoProntoFinoKey)
+        microfonoProntoTask?.cancel()
+        microfonoProntoTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(FlowBridgeConstants.microfonoProntoSecondi))
+            guard !Task.isCancelled, let self, self.state.isSettled else { return }
+            try? SharedContainer.userDefaults().removeObject(forKey: FlowBridgeConstants.microfonoProntoFinoKey)
+            await self.transcriber.spegniIlMicrofono()
+        }
     }
 
     /// Streams the latest live snapshot into the Live Activity while
