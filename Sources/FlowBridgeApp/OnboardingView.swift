@@ -1,104 +1,78 @@
 import FlowBridgeShared
 import SwiftUI
 
-/// Three scenes, ninety seconds: speak first, wire the Action Button, then
-/// (optionally) enable the keyboard — with the Full Access warning explained
-/// honestly. Permission prompts are contextual: the microphone one appears at
-/// the moment of the first tap, never as a wall.
+/// Il primo avvio in tre passi: microfono, calendario, tasto Azione. Ogni permesso si chiede al
+/// tocco, con «Più tardi» per saltarlo: nessun muro.
 struct OnboardingView: View {
     let onFinished: () -> Void
 
     @State private var page = 0
-    @State private var microphoneGranted = false
+    private static let passi = 3
 
     var body: some View {
         TabView(selection: $page) {
-            speakScene.tag(0)
-            triggerScene.tag(1)
-            keyboardScene.tag(2)
+            passo(0, disegno: "microfono", titolo: "Per registrare le riunioni",
+                  testo: "Apri FlowBridge, premi Registra e appoggia il telefono sul tavolo. Registra fino a due ore, anche a schermo bloccato.",
+                  azione: "Consenti il microfono") {
+                _ = await FlowBridgeCoordinator.shared.requestMicrophonePermission()
+            }
+            passo(1, disegno: "calendario", titolo: "Ti avviso prima delle riunioni",
+                  testo: "Un minuto prima di una riunione di persona ti chiedo se registrarla. Quelle in videochiamata le registra il Mac.",
+                  azione: "Consenti il calendario") {
+                _ = await Calendario.chiediAccesso()
+            }
+            passo(2, disegno: "nuvoletta", titolo: "Tienilo premuto per dettare",
+                  testo: "Impostazioni → Tasto Azione → Controlli → FlowBridge. Premi, parla, rilascia: il testo è negli appunti.",
+                  azione: "Inizia", saltabile: false) {}
         }
-        .tabViewStyle(.page)
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .suCarta()
         .interactiveDismissDisabled()
     }
 
-    private var speakScene: some View {
-        scene(
-            symbol: "waveform.circle.fill",
-            title: "Speak.",
-            message: "FlowBridge turns your voice into clean text, entirely on this iPhone. No cloud, no account. Try it: allow the microphone and say something."
-        ) {
-            Button {
-                Task {
-                    microphoneGranted = await FlowBridgeCoordinator.shared.requestMicrophonePermission()
-                    withAnimation { page = 1 }
+    private func passo(_ indice: Int, disegno: String, titolo: String, testo: String, azione: String,
+                       saltabile: Bool = true, consenti: @escaping () async -> Void) -> some View {
+        VStack(spacing: Carta.Spazio.s6) {
+            VStack(spacing: Carta.Spazio.s2) {
+                Maiuscoletto(testo: "\(indice + 1) di \(Self.passi)")
+                HStack(spacing: Carta.Spazio.s2) {
+                    ForEach(0..<Self.passi, id: \.self) { n in
+                        Circle().fill(n == indice ? Carta.accento : Carta.linea).frame(width: 7, height: 7)
+                    }
                 }
-            } label: {
-                Label(microphoneGranted ? "Microphone ready" : "Allow microphone", systemImage: "mic.fill")
-                    .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
             }
-            .buttonStyle(.borderedProminent)
-        }
-    }
-
-    private var triggerScene: some View {
-        scene(
-            symbol: "button.vertical.left.press.fill",
-            title: "Your button.",
-            message: "Map the Action Button to FlowBridge and dictation starts with one press — without opening the app, with live progress in the Dynamic Island. Settings → Action Button → Controls → FlowBridge Dictation. No Action Button? Back Tap or the Lock Screen control work the same way."
-        ) {
-            Button {
-                withAnimation { page = 2 }
-            } label: {
-                Text("Done — next")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-        }
-    }
-
-    private var keyboardScene: some View {
-        scene(
-            symbol: "keyboard.fill",
-            title: "Your keyboard (optional).",
-            message: "The FlowBridge keyboard inserts what you dictate right where you're typing. iOS shows a scary Full Access warning when you enable it. What we actually do: read your transcript from this device's shared container. What we cannot do: send it anywhere — the app has no network path for your voice, ever."
-        ) {
-            VStack(spacing: 10) {
-                Button {
-                    finish()
-                } label: {
-                    Text("Enable later in Settings")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-
-                Button("Skip — clipboard works too", action: finish)
-                    .font(.footnote)
-            }
-        }
-    }
-
-    private func scene(
-        symbol: String,
-        title: String,
-        message: String,
-        @ViewBuilder actions: () -> some View
-    ) -> some View {
-        VStack(spacing: 24) {
+            .padding(.top, Carta.Spazio.s8)
             Spacer()
-            Image(systemName: symbol)
-                .font(.system(size: 72))
-                .foregroundStyle(.tint)
-            Text(title)
-                .font(.largeTitle.bold())
-            Text(message)
-                .font(.body)
+            DisegnoView(nome: disegno).frame(width: 160, height: 160).foregroundStyle(Carta.accento)
+            Text(titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+            Text(testo).font(.lettura(Carta.Testo.base)).foregroundStyle(Carta.testo)
+                .multilineTextAlignment(.center)
             Spacer()
-            actions()
-                .padding(.bottom, 48)
+            VStack(spacing: Carta.Spazio.s2) {
+                Button {
+                    Task {
+                        await consenti()
+                        avanti(da: indice)
+                    }
+                } label: { Text(azione).frame(maxWidth: .infinity) }
+                .buttonStyle(StilePieno())
+                Button("Più tardi") { avanti(da: indice) }
+                    .font(.titolo(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                    .frame(minHeight: 44)
+                    .opacity(saltabile ? 1 : 0)
+                    .disabled(!saltabile)
+            }
+            .padding(.bottom, Carta.Spazio.s8)
         }
-        .padding(24)
+        .padding(.horizontal, Carta.Spazio.s6)
+        .tag(indice)
+    }
+
+    private func avanti(da indice: Int) {
+        guard indice + 1 < Self.passi else { return finish() }
+        withAnimation(Carta.Moto.entra) { page = indice + 1 }
     }
 
     private func finish() {

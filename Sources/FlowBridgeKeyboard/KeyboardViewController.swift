@@ -1,39 +1,98 @@
 import FlowBridgeShared
 import UIKit
 
+private let finestraDoppioSpazio: TimeInterval = 0.5
+private let durataAiuto: Duration = .seconds(2)
+private let durataImparato: Duration = .seconds(4)
+/// L'ultima sessione in cui una tastiera ha gia' scritto. iOS ricrea la tastiera ogni volta che
+/// ricompare: senza questo ricordo condiviso, tornando a FlowBridge la dettatura rientrava una seconda volta.
+private let sessioneToccataKey = "tastieraSessioneToccata"
+/// Una dettatura finita da piu' di cosi' non si inserisce: e' di un altro momento, non di questo campo.
+private let finaleRecenteSecondi: TimeInterval = 30
+private let testoAiuto = "Tieni premuto il tasto Azione per dettare"
+private let testoSenzaAccesso = "Per dettare dalla tastiera: Impostazioni → FlowBridge → Tastiere → Accesso completo"
+private let urlDetta = "flowbridge://detta"
+private let testoAscolto = "Ti ascolto…"
+/// Come `OsservaCampo` sul Mac: dopo una dettatura si rilegge il campo ogni 3 s per due minuti.
+private let osservaOgni: Duration = .seconds(3)
+private let osservaLetture = 40
+
+/// La vista radice: con `UIInputViewAudioFeedback` i tasti fanno il click di sistema.
+private final class Fondo: UIInputView, UIInputViewAudioFeedback {
+    var enableInputClicksWhenVisible: Bool { true }
+}
+
 final class KeyboardViewController: UIInputViewController {
-    private let previewLabel = UILabel()
-    private let insertButton = UIButton(type: .system)
-    private let liveButton = UIButton(type: .system)
+    private let tastiera = Tastiera()
+    private var altezza: NSLayoutConstraint?
+    private var ultimoSpazio = Date.distantPast
+    private var aiuto: Task<Void, Never>?
+    private var osservazione: Task<Void, Never>?
+    private var erroreDettatura: String?
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
-    private var liveModeEnabled = true
     private var lastInsertedText = ""
     private var lastSessionID: UUID?
     private var lastSequence = 0
     private var completedSessionID: UUID?
-    private var lastPublishedTone: ToneProfile?
     /// Set when the field no longer matches what we inserted (the user
     /// typed, moved the caret, or the host app auto-corrected): from that
     /// moment we stop touching the field for the rest of the session — the
-    /// finished transcript stays available via Insert and the clipboard.
+    /// finished transcript stays in the app's history.
     private var liveInsertAborted = false
 
-    deinit {
+    isolated deinit {
         liveTimer?.invalidate()
+    }
+
+    override func loadView() {
+        view = Fondo(frame: .zero, inputViewStyle: .keyboard)
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        NetworkGuard.install()
-        buildInterface()
-        refresh()
+        tastiera.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(tastiera)
+        NSLayoutConstraint.activate([
+            tastiera.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tastiera.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tastiera.topAnchor.constraint(equalTo: view.topAnchor),
+            tastiera.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        let h = view.heightAnchor.constraint(equalToConstant: Tastiera.altezza(compatta: false))
+        h.priority = UILayoutPriority(999)
+        h.isActive = true
+        altezza = h
+        tastiera.comandi = Comandi(
+            carattere: { [weak self] in self?.scrivi($0) },
+            cancella: { [weak self] in
+                self?.textDocumentProxy.deleteBackward()
+                self?.aggiornaMaiuscole()
+            },
+            cancellaParola: { [weak self] in self?.cancellaParola() },
+            spazio: { [weak self] in self?.spazio() },
+            invio: { [weak self] in self?.invio() },
+            nuvoletta: { [weak self] in self?.detta() },
+            globo: { [weak self] in self?.advanceToNextInputMode() },
+            sposta: { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) },
+            ricalcola: { [weak self] in self?.aggiornaMaiuscole() }
+        )
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // I gesti di sistema ai bordi (Home, Centro di Controllo) trattengono il tocco ~0,3 s prima di
+        // passarlo: i tasti vicino al bordo sembravano lenti. Le tastiere di Apple non hanno l'attesa.
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        refresh()
-        publishToneHint()
+        tastiera.mostraGlobo = needsInputModeSwitchKey
+        // La vibrazione dei tasti, come le altre cose fuori dalla sandbox, vuole l'accesso completo.
+        tastiera.aptico = hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
+        aggiornaCampo()
+        aggiornaBarra()
         startLiveUpdates()
     }
 
@@ -42,129 +101,153 @@ final class KeyboardViewController: UIInputViewController {
         stopLiveUpdates()
     }
 
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        altezza?.constant = Tastiera.altezza(compatta: traitCollection.verticalSizeClass == .compact)
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        // The user may have moved to a different field without the keyboard
-        // disappearing; keep the tone hint in sync (cached — no-op unless it
-        // actually changed).
-        publishToneHint()
+        aggiornaCampo()
     }
 
-    private func buildInterface() {
-        view.backgroundColor = .systemBackground
+    // MARK: - Scrivere
 
-        previewLabel.font = .preferredFont(forTextStyle: .callout)
-        previewLabel.textColor = .secondaryLabel
-        previewLabel.numberOfLines = 2
-        previewLabel.lineBreakMode = .byTruncatingTail
-
-        insertButton.setImage(UIImage(systemName: "text.insert"), for: .normal)
-        insertButton.setTitle(" Insert", for: .normal)
-        insertButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-        insertButton.addTarget(self, action: #selector(insertLatestTranscript), for: .touchUpInside)
-        insertButton.accessibilityLabel = "Insert latest transcript"
-
-        let sendButton = UIButton(type: .system)
-        sendButton.setImage(UIImage(systemName: "arrow.turn.down.left"), for: .normal)
-        sendButton.addTarget(self, action: #selector(insertLatestTranscriptAndReturn), for: .touchUpInside)
-        sendButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-        sendButton.accessibilityLabel = "Insert transcript and send"
-
-        liveButton.setImage(UIImage(systemName: "waveform.circle.fill"), for: .normal)
-        liveButton.addTarget(self, action: #selector(toggleLiveMode), for: .touchUpInside)
-        liveButton.accessibilityLabel = "Live insertion"
-
-        let deleteButton = UIButton(type: .system)
-        deleteButton.setImage(UIImage(systemName: "delete.left"), for: .normal)
-        deleteButton.addTarget(self, action: #selector(deleteBackward), for: .touchUpInside)
-        deleteButton.accessibilityLabel = "Delete backward"
-
-        let nextKeyboardButton = UIButton(type: .system)
-        nextKeyboardButton.setImage(UIImage(systemName: "globe"), for: .normal)
-        nextKeyboardButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        nextKeyboardButton.accessibilityLabel = "Next keyboard"
-
-        let buttonRow = UIStackView(arrangedSubviews: [nextKeyboardButton, liveButton, insertButton, sendButton, deleteButton])
-        buttonRow.axis = .horizontal
-        buttonRow.alignment = .fill
-        buttonRow.distribution = .fill
-        buttonRow.spacing = 10
-
-        nextKeyboardButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-        liveButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-        deleteButton.widthAnchor.constraint(equalToConstant: 54).isActive = true
-
-        let stack = UIStackView(arrangedSubviews: [previewLabel, buttonRow])
-        stack.axis = .vertical
-        stack.spacing = 10
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
-            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
-            insertButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
+    private func aggiornaCampo() {
+        let proxy = textDocumentProxy
+        view.overrideUserInterfaceStyle = proxy.keyboardAppearance == .dark ? .dark : .unspecified
+        tastiera.invio = Self.invio(proxy.returnKeyType ?? .default)
+        aggiornaMaiuscole()
     }
 
-    private func refresh(live: LiveTranscriptSnapshot? = nil) {
-        let record = TranscriptStore.latest()
-        let liveSnapshot = live ?? LiveTranscriptStore.latest()
-        previewLabel.text = liveSnapshot?.previewText.isEmpty == false ? liveSnapshot?.previewText : record?.text
-        insertButton.isEnabled = record?.text.isEmpty == false
-        liveButton.tintColor = liveModeEnabled ? .systemBlue : .secondaryLabel
+    private func scrivi(_ c: String) {
+        textDocumentProxy.insertText(c)
+        // Come iOS: dopo l'apostrofo si torna alle lettere.
+        if c == "'", tastiera.pagina != .lettere { tastiera.vaiA(.lettere) }
+        aggiornaMaiuscole()
     }
 
-    @objc private func insertLatestTranscript() {
-        refresh()
-        guard textDocumentProxy.isSecureTextEntry != true,
-              let text = TranscriptStore.latest()?.text, !text.isEmpty else { return }
-        textDocumentProxy.insertText(text)
-    }
-
-    /// Insert the transcript and hit return — in most chat apps the return
-    /// key sends, so one tap goes from clipboard to sent message.
-    @objc private func insertLatestTranscriptAndReturn() {
-        refresh()
-        guard textDocumentProxy.isSecureTextEntry != true,
-              let text = TranscriptStore.latest()?.text, !text.isEmpty else { return }
-        textDocumentProxy.insertText(text)
-        textDocumentProxy.insertText("\n")
-    }
-
-    /// Tone from the active field's traits (public API; keyboards cannot see
-    /// the host app's identity): a "send" return key is a chat box → casual;
-    /// an email-address field belongs to a mail flow → formal.
-    private func publishToneHint() {
-        let profile: ToneProfile
-        if textDocumentProxy.returnKeyType == .send {
-            profile = .casual
-        } else if textDocumentProxy.keyboardType == .emailAddress {
-            profile = .formal
+    private func spazio() {
+        let prima = textDocumentProxy.documentContextBeforeInput ?? ""
+        let ora = Date()
+        // Doppio spazio dopo una parola: il primo diventa un punto, come iOS.
+        if ora.timeIntervalSince(ultimoSpazio) < finestraDoppioSpazio, prima.hasSuffix(" "),
+           let c = prima.dropLast().last, c.isLetter || c.isNumber {
+            textDocumentProxy.deleteBackward()
+            textDocumentProxy.insertText(". ")
+            ultimoSpazio = .distantPast
         } else {
-            profile = .neutral
+            textDocumentProxy.insertText(" ")
+            ultimoSpazio = ora
         }
-        guard profile != lastPublishedTone else { return }
-        lastPublishedTone = profile
-        (try? ToneContextStore())?.writeHint(ToneHint(profile: profile))
+        if tastiera.pagina != .lettere { tastiera.vaiA(.lettere) }
+        aggiornaMaiuscole()
     }
 
-    @objc private func toggleLiveMode() {
-        liveModeEnabled.toggle()
-        refresh()
+    private func invio() {
+        textDocumentProxy.insertText("\n")
+        if tastiera.pagina != .lettere { tastiera.vaiA(.lettere) }
+        aggiornaMaiuscole()
     }
 
-    @objc private func deleteBackward() {
-        textDocumentProxy.deleteBackward()
+    private func cancellaParola() {
+        let prima = textDocumentProxy.documentContextBeforeInput ?? ""
+        let spazi = prima.reversed().prefix { $0.isWhitespace }.count
+        let parola = prima.dropLast(spazi).reversed().prefix { !$0.isWhitespace }.count
+        for _ in 0..<max(1, spazi + parola) { textDocumentProxy.deleteBackward() }
+        aggiornaMaiuscole()
     }
+
+    private func aggiornaMaiuscole() {
+        guard tastiera.maiuscole != .bloccate else { return }
+        let tipo = textDocumentProxy.autocapitalizationType ?? .sentences
+        let prima = textDocumentProxy.documentContextBeforeInput ?? ""
+        tastiera.maiuscole = Self.maiuscolaAutomatica(tipo, prima: prima) ? .una : .no
+    }
+
+    /// Le regole delle maiuscole automatiche di iOS, sul testo prima del cursore.
+    static func maiuscolaAutomatica(_ tipo: UITextAutocapitalizationType, prima: String) -> Bool {
+        switch tipo {
+        case .none: return false
+        case .allCharacters: return true
+        case .words: return prima.last.map(\.isWhitespace) ?? true
+        default:
+            guard let ultimo = prima.last else { return true }
+            if ultimo.isNewline { return true }
+            guard ultimo == " " else { return false }
+            return prima.reversed().first { $0 != " " }.map { ".?!\n".contains($0) } ?? true
+        }
+    }
+
+    private static func invio(_ tipo: UIReturnKeyType) -> Invio {
+        switch tipo {
+        case .go: Invio(etichetta: "vai", blu: true)
+        case .google, .yahoo, .search: Invio(etichetta: "cerca", blu: true)
+        case .join: Invio(etichetta: "accedi", blu: true)
+        case .next: Invio(etichetta: "avanti")
+        case .route: Invio(etichetta: "percorso", blu: true)
+        case .send: Invio(etichetta: "invia", blu: true)
+        case .done: Invio(etichetta: "fine", blu: true)
+        case .emergencyCall: Invio(etichetta: "SOS", blu: true)
+        case .continue: Invio(etichetta: "continua", blu: true)
+        default: Invio()
+        }
+    }
+
+    // MARK: - La barra sopra i tasti
+
+    /// La nuvoletta avvia o ferma la dettatura. La tastiera non puo' usare il microfono (regola di
+    /// iOS): lo chiede all'app. Se l'app ha il microfono pronto basta un comando; altrimenti si apre
+    /// un attimo FlowBridge, che lo accende, e si torna indietro con «◀» in alto a sinistra.
+    private func detta() {
+        guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
+        try? PendingCommandStore().write(.toggleRecording)
+        let fino = (try? SharedContainer.userDefaults())?.double(forKey: FlowBridgeConstants.microfonoProntoFinoKey) ?? 0
+        if tastiera.ascolto || fino > Date().timeIntervalSince1970 { return }
+        if !apriApp() { mostraMessaggioBreve(testoAiuto) }
+    }
+
+    /// Le estensioni non hanno `UIApplication.shared`: l'app si raggiunge risalendo la catena dei responder.
+    private func apriApp() -> Bool {
+        guard let url = URL(string: urlDetta) else { return false }
+        let selettore = NSSelectorFromString("openURL:options:completionHandler:")
+        var r: UIResponder? = self
+        while let corrente = r {
+            if let app = corrente as? UIApplication, app.responds(to: selettore) {
+                typealias Apri = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                unsafeBitCast(app.method(for: selettore), to: Apri.self)(app, selettore, url as NSURL, [:], nil)
+                return true
+            }
+            r = corrente.next
+        }
+        return false
+    }
+
+    private func mostraMessaggioBreve(_ testo: String, per durata: Duration = durataAiuto) {
+        aiuto?.cancel()
+        tastiera.mostraMessaggio(testo)
+        aiuto = Task { [weak self] in
+            try? await Task.sleep(for: durata)
+            guard !Task.isCancelled else { return }
+            self?.aiuto = nil
+            self?.aggiornaBarra()
+        }
+    }
+
+    private func aggiornaBarra(_ snapshot: LiveTranscriptSnapshot? = LiveTranscriptStore.latest()) {
+        // Un'istantanea rimasta «in registrazione» da una sessione caduta non deve accendere la nuvoletta.
+        let recente = Date().addingTimeInterval(-FlowBridgeConstants.maxRecordingSeconds)
+        let ascolto = snapshot.map { $0.isRecording && !$0.isFinal && !$0.isError && $0.updatedAt > recente }
+        tastiera.ascolto = ascolto ?? false
+        guard aiuto == nil else { return }
+        tastiera.mostraMessaggio(erroreDettatura ?? (ascolto == true ? testoAscolto : nil))
+    }
+
+    // MARK: - La dettatura che arriva dall'app
 
     /// Live updates are push-based: the app posts a Darwin notification after
-    /// every snapshot write and the keyboard reloads on delivery. A timer
-    /// remains as the fallback path — at the legacy 250ms cadence when the
-    /// compatibility flag is on, otherwise as a slow safety refresh that
-    /// covers a missed notification without burning CPU.
+    /// every snapshot write and the keyboard reloads on delivery. A slow
+    /// timer covers a missed notification without burning CPU.
     private func startLiveUpdates() {
         darwinObserver = DarwinNotificationObserver(
             name: FlowBridgeConstants.liveTranscriptDidChangeDarwinName
@@ -174,12 +257,11 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
 
-        let interval = FlowBridgeConstants.keyboardLegacyPollingEnabled
-            ? FlowBridgeConstants.keyboardLegacyPollingInterval
-            : FlowBridgeConstants.keyboardSafetyRefreshInterval
-
         liveTimer?.invalidate()
-        liveTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        liveTimer = Timer.scheduledTimer(
+            withTimeInterval: FlowBridgeConstants.keyboardSafetyRefreshInterval,
+            repeats: true
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.applyLiveSnapshotIfNeeded()
             }
@@ -194,8 +276,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private func applyLiveSnapshotIfNeeded() {
         let latest = LiveTranscriptStore.latest()
-        refresh(live: latest)
-        guard liveModeEnabled, let snapshot = latest else { return }
+        guard let snapshot = latest else { return aggiornaBarra(nil) }
+        if snapshot.sessionID != lastSessionID {
+            erroreDettatura = nil
+        }
+        aggiornaBarra(snapshot)
         // Never dictate into password/secure fields.
         guard textDocumentProxy.isSecureTextEntry != true else { return }
         guard !(snapshot.isFinal && completedSessionID == snapshot.sessionID) else { return }
@@ -206,6 +291,13 @@ final class KeyboardViewController: UIInputViewController {
             completedSessionID = nil
             liveInsertAborted = false
             lastSessionID = snapshot.sessionID
+            let vecchia = snapshot.isFinal && snapshot.updatedAt < Date().addingTimeInterval(-finaleRecenteSecondi)
+            if Self.sessioneToccata == snapshot.sessionID || vecchia {
+                // Un'altra istanza di questa tastiera l'ha gia' scritta: il campo non si tocca piu'.
+                liveInsertAborted = true
+                completedSessionID = snapshot.sessionID
+                return
+            }
         }
 
         // An error snapshot carries the message in `previewText` and an
@@ -220,7 +312,8 @@ final class KeyboardViewController: UIInputViewController {
         // deleted by the keyboard are not.
         if snapshot.isError || (snapshot.isFinal && snapshot.text.isEmpty) {
             if snapshot.isError {
-                previewLabel.text = snapshot.previewText
+                erroreDettatura = snapshot.previewText
+                aggiornaBarra(snapshot)
             }
             lastSequence = max(lastSequence, snapshot.sequence)
             completedSessionID = snapshot.sessionID
@@ -256,11 +349,51 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
 
-        applyIncrementalDiff(from: lastInsertedText, to: nextText)
-        lastInsertedText = nextText
+        insertDictatedText(nextText, isFinal: snapshot.isFinal, sessionID: snapshot.sessionID)
+    }
 
-        if snapshot.isFinal {
-            completedSessionID = snapshot.sessionID
+    /// L'unico punto in cui il testo dettato entra nel campo: a pezzi mentre arriva, e per
+    /// l'ultima volta con `isFinal`. Il controllo delle correzioni si aggancia qui.
+    private static var sessioneToccata: UUID? {
+        get { (try? SharedContainer.userDefaults())?.string(forKey: sessioneToccataKey).flatMap(UUID.init) }
+        set { (try? SharedContainer.userDefaults())?.set(newValue?.uuidString, forKey: sessioneToccataKey) }
+    }
+
+    private func insertDictatedText(_ text: String, isFinal: Bool, sessionID: UUID) {
+        if Self.sessioneToccata != sessionID { Self.sessioneToccata = sessionID }
+        applyIncrementalDiff(from: lastInsertedText, to: text)
+        lastInsertedText = text
+        if isFinal {
+            completedSessionID = sessionID
+            osservaCorrezioni(inserito: text)
+        }
+        aggiornaMaiuscole()
+    }
+
+    /// Dopo una dettatura, una parola corretta a mano diventa da sola una memoria: l'app la porta
+    /// all'archivio e il Mac la scrive in memorie.jsonl. Il testo del campo resta in memoria e
+    /// non va mai su disco: ne esce al piu' la coppia.
+    private func osservaCorrezioni(inserito: String) {
+        osservazione?.cancel()
+        osservazione = Task { [weak self] in
+            var salvate = Set<Correzioni.Coppia>()
+            var proposta = Correzioni.Proposta(note: salvate)
+            for _ in 0..<osservaLetture {
+                do { try await Task.sleep(for: osservaOgni) } catch { return }
+                guard let self, self.textDocumentProxy.isSecureTextEntry != true else { return }
+                let campo = (self.textDocumentProxy.documentContextBeforeInput ?? "")
+                    + (self.textDocumentProxy.documentContextAfterInput ?? "")
+                guard let coppia = proposta.leggi(Correzioni.coppie(prima: inserito, dopo: campo)) else { continue }
+                // La voce del diario della dettatura: e' l'ultima trascrizione salvata, se e' questa.
+                let ultima = TranscriptStore.latest()
+                let dettatura = ultima?.text == inserito ? ultima?.id : nil
+                try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, dettatura: dettatura ?? UUID()))
+                salvate.insert(coppia)
+                proposta = Correzioni.Proposta(note: salvate)
+                self.mostraMessaggioBreve("✓ Imparato: \(coppia.da) → \(coppia.a)", per: durataImparato)
+                // La vibrazione si sente anche guardando il testo e non la tastiera.
+                if self.hasFullAccess { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            }
         }
     }
 
