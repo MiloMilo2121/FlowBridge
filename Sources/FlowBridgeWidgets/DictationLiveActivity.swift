@@ -66,6 +66,7 @@ private struct Fase: View {
         case .transcribing: "cerchio"
         case .ready: "spunta"
         case .failed: "attenzione"
+        case .pronto: "nuvoletta"
         }
     }
 
@@ -75,6 +76,7 @@ private struct Fase: View {
         case .transcribing: "Trascrivo"
         case .ready: "Pronta"
         case .failed: "Non riuscita"
+        case .pronto: "Pronta per dettare"
         }
     }
 }
@@ -86,6 +88,9 @@ private struct Tempo: View {
         if stato.phase == .recording {
             let fine = stato.startedAt.addingTimeInterval(FlowBridgeConstants.maxRecordingSeconds)
             Text(timerInterval: stato.startedAt...fine, countsDown: false).monospacedDigit()
+        } else if stato.phase == .pronto {
+            // Pronta non ha un tempo: un pallino discreto dice che il microfono e' acceso.
+            Circle().fill(inchiostroIsola.opacity(0.5)).frame(width: 6, height: 6)
         } else {
             Text(stato.startedAt, style: .relative).opacity(0.7)
         }
@@ -113,6 +118,7 @@ private struct Anteprima: View {
         case .transcribing: return "Trascrivo…"
         case .ready: return riunione ? "Inviata al Mac per la trascrizione" : "Pronta"
         case .failed: return "Non è andata: l'audio resta sul telefono"
+        case .pronto: return "Pronta: tieni premuto il tasto Azione o tocca la nuvoletta"
         }
     }
 }

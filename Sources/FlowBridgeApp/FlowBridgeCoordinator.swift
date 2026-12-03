@@ -353,7 +353,8 @@ final class FlowBridgeCoordinator: ObservableObject {
             state = .ready
             historyRevision += 1
             activityController.finish(transcriptPreview: record.text, startedAt: recordingStartedAt,
-                                      avvisa: record.source != .meeting, copiato: copiato)
+                                      avvisa: record.source != .meeting, copiato: copiato,
+                                      restaPronta: record.source != .meeting)
             HapticPlayer.transcriptReady()
             UIAccessibility.post(notification: .announcement, argument: "Trascrizione pronta")
         } catch {
@@ -381,6 +382,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             try? await Task.sleep(for: .seconds(FlowBridgeConstants.microfonoProntoSecondi))
             guard !Task.isCancelled, let self, self.state.isSettled else { return }
             try? SharedContainer.userDefaults().removeObject(forKey: FlowBridgeConstants.microfonoProntoFinoKey)
+            self.activityController.chiudiPronta()
             await self.transcriber.spegniIlMicrofono()
         }
     }

@@ -17,6 +17,9 @@ public struct DictationActivityAttributes: ActivityAttributes, Sendable {
             case transcribing
             case ready
             case failed
+            /// Microfono pronto fra una dettatura e l'altra: l'isola resta, piccola, perche' senza
+            /// un'attivita' visibile iOS spegne l'audio di un'app in sottofondo.
+            case pronto
         }
 
         public var phase: Phase
