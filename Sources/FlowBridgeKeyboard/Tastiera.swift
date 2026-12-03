@@ -326,6 +326,7 @@ final class Tastiera: UIView {
             pressioni[touch] = p
             UIDevice.current.playInputClick()
             aptico?.impactOccurred()
+            aptico?.prepare()  // il prossimo tasto vibra subito, senza il ritardo d'avvio del motore
             tasti[i].vista.premuto = true
             switch tasti[i].azione {
             case .carattere(let c):
