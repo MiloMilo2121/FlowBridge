@@ -42,12 +42,12 @@ actor CloudEngine {
     /// parte anche da sottofondo e senza l'attesa d'avvio.
     private var pronto: AVAudioEngine?
 
-    func tieniProntoIlMicrofono() throws {
-        guard audioEngine == nil, pronto == nil else { return }
-        let engine = AVAudioEngine()
+    /// Il motore che ha appena registrato resta acceso con un tap vuoto: niente da rifare alla
+    /// prossima dettatura, e iOS non sospende l'app perche' l'audio e' aperto.
+    private func tieniProntoIlMicrofono(_ engine: AVAudioEngine) {
         let input = engine.inputNode
+        input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 4_096, format: input.outputFormat(forBus: 0)) { _, _ in }
-        try engine.start()
         pronto = engine
     }
 
@@ -63,10 +63,6 @@ actor CloudEngine {
         guard audioEngine == nil else {
             throw FlowBridgeError.alreadyRecording
         }
-        // La sessione resta attiva: si ferma solo il motore d'attesa e parte quello che registra.
-        pronto?.inputNode.removeTap(onBus: 0)
-        pronto?.stop()
-        pronto = nil
         // No key check here: without one the recording still happens and the file
         // is kept for a later upload, so a meeting is never refused.
         self.mode = mode
@@ -84,22 +80,16 @@ actor CloudEngine {
             )
         )
 
-        let session = AVAudioSession.sharedInstance()
-        // Solo registrazione: .spokenAudio e .duckOthers valgono per la riproduzione, e sul telefono vero
-        // la sessione li rifiuta (OSStatus -50) mentre il simulatore li accetta.
-        try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
-        do {
-            try session.setActive(true, options: [])
-        } catch {
-            // In sottofondo iOS puo' negare una sessione che interrompe l'audio degli altri:
-            // si riprova mescolandosi, che registra uguale e lascia suonare la musica.
-            Self.log.error("sessione audio negata: \((error as NSError).code, privacy: .public)")
-            try session.setCategory(.playAndRecord, mode: .default,
-                                    options: [.allowBluetoothHFP, .mixWithOthers, .defaultToSpeaker])
-            try session.setActive(true, options: [])
+        let engine: AVAudioEngine
+        if let riusato = pronto {
+            // Microfono pronto: sessione e motore sono gia' accesi, si cambia solo il tap.
+            pronto = nil
+            riusato.inputNode.removeTap(onBus: 0)
+            engine = riusato
+        } else {
+            try Self.apriSessione(mode)
+            engine = AVAudioEngine()
         }
-
-        let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
 
@@ -140,9 +130,26 @@ actor CloudEngine {
             }
         }
 
-        engine.prepare()
-        try engine.start()
+        if !engine.isRunning {
+            engine.prepare()
+            try engine.start()
+        }
         audioEngine = engine
+    }
+
+    /// La dettatura parte quasi sempre dal tasto Azione, cioe' da sottofondo: li' iOS rifiuta una
+    /// sessione esclusiva (!int), quindi si apre subito quella che si mescola, in un passo solo.
+    /// La riunione parte con l'app aperta e prende il microfono in esclusiva.
+    private static func apriSessione(_ mode: Mode) throws {
+        let session = AVAudioSession.sharedInstance()
+        if mode == .dictation {
+            try session.setCategory(.playAndRecord, mode: .default,
+                                    options: [.allowBluetoothHFP, .mixWithOthers, .defaultToSpeaker])
+        } else {
+            // .spokenAudio e .duckOthers valgono per la riproduzione: sul telefono vero danno OSStatus -50.
+            try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+        }
+        try session.setActive(true, options: [])
     }
 
     /// Ferma e chiude il file senza trascriverlo: la riunione va alla pipeline del Mac.
@@ -186,10 +193,14 @@ actor CloudEngine {
             throw FlowBridgeError.notRecording
         }
 
-        stopCapture(chiudiSessione: false)
-        liveSessionID = nil
         // Subito, prima della trascrizione: senza audio acceso iOS sospende l'app in sottofondo.
-        if mode == .dictation { try? tieniProntoIlMicrofono() } else { spegniIlMicrofono() }
+        if mode == .dictation, let engine = audioEngine {
+            tieniProntoIlMicrofono(engine)
+            audioEngine = nil
+        } else {
+            stopCapture()
+        }
+        liveSessionID = nil
 
         // Let the flush in progress land first: frames must reach the file in order.
         safetyFlushTask?.cancel()
@@ -247,13 +258,11 @@ actor CloudEngine {
         }
     }
 
-    /// Con `chiudiSessione: false` la sessione audio resta aperta: chi ferma decide se tenere pronto il
-    /// microfono o spegnerlo (`tieniProntoIlMicrofono` / `spegniIlMicrofono`).
-    private func stopCapture(chiudiSessione: Bool = true) {
+    private func stopCapture() {
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine?.stop()
         audioEngine = nil
-        if chiudiSessione { spegniIlMicrofono() }
+        spegniIlMicrofono()
     }
 
     // MARK: - Upload
