@@ -13,13 +13,14 @@ from unittest import mock
 import archivio
 
 TOKEN = "t" * 40
+MCP = "m" * 40
 UID = "3f1c2a4e-0000-4000-8000-000000000001"
 
 
 class ArchivioTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        handler = archivio.make_handler(archivio.Archive(Path(self.dir.name)), TOKEN)
+        handler = archivio.make_handler(archivio.Archive(Path(self.dir.name)), TOKEN, MCP)
         self.server = HTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server.server_port}"
@@ -92,6 +93,33 @@ class ArchivioTest(unittest.TestCase):
         self.assertEqual(self.call("DELETE", f"/audio/{sha}.aac")[0], 204)
         self.assertEqual(self.call("GET", "/audio?dopo=0")[1]["file"], [])
         self.assertEqual(self.call("GET", f"/audio/{sha}.aac")[0], 404)
+
+    def mcp(self, metodo, params=None, gettone=MCP):
+        msg = {"jsonrpc": "2.0", "id": 1, "method": metodo, "params": params or {}}
+        status, out = self.call("POST", f"/mcp/{gettone}", msg, token="")
+        return out["result"] if status == 200 else status
+
+    def test_mcp_senza_indirizzo_giusto_non_risponde(self):
+        self.assertEqual(self.mcp("tools/list", gettone=TOKEN), 404)
+        self.assertEqual(self.mcp("tools/list", gettone=""), 404)
+
+    def test_mcp_claude_scrive_una_nota_e_la_ritrova(self):
+        self.assertEqual(self.mcp("initialize", {"protocolVersion": "2025-06-18"})
+                         ["protocolVersion"], "2025-06-18")
+        nomi = [t["name"] for t in self.mcp("tools/list")["tools"]]
+        self.assertEqual(nomi, ["cerca", "elenca", "leggi", "scrivi_nota"])
+        chiama = lambda nome, **a: self.mcp("tools/call", {"name": nome, "arguments": a})
+        salvata = chiama("scrivi_nota", testo="Riassunto: il preventivo parte lunedi", titolo="R")
+        self.assertFalse(salvata["isError"])
+        uid = salvata["content"][0]["text"].split("id ")[1].split(")")[0]
+        trovata = chiama("cerca", parole="PREVENTIVO lunedi")["content"][0]["text"]
+        self.assertIn(uid, trovata)
+        self.assertIn("parte lunedi", chiama("leggi", id=uid)["content"][0]["text"])
+        self.assertIn("Nessuna", chiama("cerca", parole="martedi")["content"][0]["text"])
+        self.assertTrue(chiama("cerca")["isError"])  # manca un argomento richiesto
+        # la nota arriva ai dispositivi come una voce qualsiasi
+        voce = self.call("GET", "/voci?dopo=0")[1]["voci"][0]
+        self.assertEqual((voce["tipo"], voce["dispositivo"]), ("nota", "claude"))
 
 
 if __name__ == "__main__":

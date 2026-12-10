@@ -3,7 +3,7 @@ dell'audio delle riunioni dell'iPhone che il Mac trascrive.
 
 Il formato delle voci e le regole (un file per voce, mai riscritto, lapidi) sono quelli di
 CONTRATTO-DIARIO.md in trascrittore-auto; audio e sidecar seguono CONTRATTO-CANALE.md.
-Il server non legge i contenuti: li conserva e li elenca.
+Il server non cambia i contenuti: li conserva e li elenca. L'MCP li legge per Claude.
 
   PUT /voci/<uuid>.json                 crea una voce (409 se c'e' gia' o ha la lapide)
   PUT /voci/<uuid>.cancellata.json      crea la lapide e toglie la voce
@@ -13,6 +13,7 @@ Il server non legge i contenuti: li conserva e li elenca.
   GET /audio?dopo=<cursore>             i nomi arrivati dopo il cursore
   GET /audio/<nome>                     un file
   DELETE /audio/<sha256>.aac            audio e sidecar, quando il testo e' salito
+  POST /mcp/<gettone MCP>               MCP per Claude: cerca e legge le voci, scrive note
 """
 
 import hashlib
@@ -23,6 +24,8 @@ import re
 import shutil
 import tempfile
 import threading
+import uuid
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -36,6 +39,10 @@ LOG_NAME = "elenco.txt"  # i nomi dei file in ordine di arrivo: la riga e' il cu
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 VOCE_RE = re.compile(rf"^/voci/({UUID})(\.cancellata)?\.json$")
 AUDIO_RE = re.compile(r"^/audio/([0-9a-f]{64})(\.aac|\.rec\.json)$")
+MCP_PROTOCOLLI = ("2025-06-18", "2025-03-26", "2024-11-05")
+MCP_TIPI = ("call", "dettatura", "nota")  # correzioni e parole servono ai dispositivi, non a Claude
+MCP_MAX_NOTA = 100_000
+MCP_ESTRATTO = 160  # caratteri attorno alla parola trovata
 
 
 class Folder:
@@ -82,7 +89,159 @@ class Archive:
             leftover.unlink()
 
 
-def make_handler(archive: Archive, token: str):
+def _voci(archive: Archive, tipo=None) -> list:
+    """Le voci leggibili, dalla piu' recente.
+    scorciatoia: rilegge tutto il diario a ogni chiamata; basta fino a qualche migliaio di voci."""
+    out = []
+    for p in archive.voci.path.glob("*.json"):
+        if p.name.endswith(".cancellata.json"):
+            continue
+        try:
+            v = json.loads(p.read_bytes())
+        except (OSError, ValueError):
+            continue  # una voce tolta da una lapide mentre si legge
+        if v.get("tipo") in MCP_TIPI and (tipo is None or v.get("tipo") == tipo) and v.get("testo"):
+            out.append(v)
+    return sorted(out, key=_istante, reverse=True)
+
+
+def _istante(v: dict) -> float:
+    try:
+        return datetime.fromisoformat(v.get("quando", "")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _riga(v: dict, testo: str) -> str:
+    titolo = f" «{v['titolo']}»" if v.get("titolo") else ""
+    durata = f", {round(v['durata_s'] / 60)} min" if v.get("durata_s") else ""
+    quando, uid = v.get("quando", "?"), v["id"].lower()
+    return f"- {v['tipo']}{titolo}, {quando}{durata}, id {uid}\n  {testo}"
+
+
+def _estratto(testo: str, inizio: int) -> str:
+    a = max(0, inizio - MCP_ESTRATTO // 2)
+    return ("…" if a else "") + " ".join(testo[a:a + MCP_ESTRATTO].split()) + "…"
+
+
+def mcp_cerca(archive, parole: str, tipo=None, quante=20) -> str:
+    cercate = parole.lower().split()
+    if not cercate:
+        return "Scrivi almeno una parola da cercare."
+    trovate = []
+    for v in _voci(archive, tipo):
+        testo = f"{v.get('titolo', '')}\n{v['testo']}"
+        basso = testo.lower()
+        if all(w in basso for w in cercate):
+            trovate.append(_riga(v, _estratto(testo, basso.find(cercate[0]))))
+            if len(trovate) >= quante:
+                break
+    return "\n".join(trovate) or f"Nessuna voce contiene: {parole}"
+
+
+def mcp_elenca(archive, tipo=None, dal=None, al=None, quante=30) -> str:
+    righe = []
+    for v in _voci(archive, tipo):
+        giorno = v.get("quando", "")[:10]  # il giorno com'era sul dispositivo
+        if (dal and giorno < dal) or (al and giorno > al):
+            continue
+        righe.append(_riga(v, _estratto(v["testo"], 0)))
+        if len(righe) >= quante:
+            break
+    return "\n".join(righe) or "Nessuna voce in questo intervallo."
+
+
+def mcp_leggi(archive, id: str) -> str:
+    nome = id.strip().lower()
+    if not re.fullmatch(UUID, nome):
+        return "id non valido: serve l'id di una voce, come lo danno cerca ed elenca."
+    try:
+        v = json.loads((archive.voci.path / f"{nome}.json").read_bytes())
+    except FileNotFoundError:
+        return "Questa voce non c'e' (o e' stata cancellata)."
+    if v.get("tipo") not in MCP_TIPI:
+        return "Questa voce non e' una riunione, una dettatura o una nota."
+    return _riga(v, "") + "\n\n" + v.get("testo", "")
+
+
+def mcp_scrivi_nota(archive, testo: str, titolo=None) -> str:
+    if not testo.strip() or len(testo) > MCP_MAX_NOTA:
+        return f"La nota deve avere un testo, al massimo {MCP_MAX_NOTA} caratteri."
+    uid = str(uuid.uuid4())
+    voce = {"schema": 1, "id": uid.upper(), "dispositivo": "claude", "tipo": "nota",
+            "quando": datetime.now(timezone.utc).isoformat(timespec="seconds"), "testo": testo}
+    if titolo:
+        voce["titolo"] = titolo
+    fd, tmp = tempfile.mkstemp(dir=archive.tmp)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(json.dumps(voce, ensure_ascii=False).encode())
+        archive.voci.create(f"{uid}.json", Path(tmp))  # un uuid nuovo non c'e' mai
+    finally:
+        os.unlink(tmp)
+    return f"Nota salvata (id {uid}): la vedrai anche su iPhone e Mac."
+
+
+_TIPO = {"type": "string", "enum": list(MCP_TIPI),
+         "description": "call = riunione trascritta, dettatura, nota"}
+MCP_STRUMENTI = {
+    "cerca": (mcp_cerca, "Cerca nelle riunioni, dettature e note di Marco. Trova le voci che "
+              "contengono tutte le parole date, dalla piu' recente, con un estratto e l'id.",
+              {"parole": {"type": "string"}, "tipo": _TIPO,
+               "quante": {"type": "integer", "minimum": 1, "maximum": 100}}, ["parole"]),
+    "elenca": (mcp_elenca, "Elenca le voci piu' recenti, con filtro per tipo e per giorni "
+               "(dal/al nel formato AAAA-MM-GG, inclusi).",
+               {"tipo": _TIPO, "dal": {"type": "string"}, "al": {"type": "string"},
+                "quante": {"type": "integer", "minimum": 1, "maximum": 200}}, []),
+    "leggi": (mcp_leggi, "Il testo intero di una voce dato il suo id (per le riunioni: la "
+              "trascrizione con i parlanti, 'Speaker A: ...').", {"id": {"type": "string"}},
+              ["id"]),
+    "scrivi_nota": (mcp_scrivi_nota, "Salva una nota nuova nell'archivio (es. il riassunto di "
+                    "una riunione). Compare su iPhone e Mac. Una nota scritta non si modifica.",
+                    {"testo": {"type": "string"}, "titolo": {"type": "string"}}, ["testo"]),
+}
+
+
+def mcp_rispondi(archive: Archive, msg: dict):
+    """Una richiesta JSON-RPC dell'MCP; None per le notifiche, che non hanno risposta."""
+    if not isinstance(msg, dict) or "id" not in msg:
+        return None
+    metodo, params = msg.get("method"), msg.get("params") or {}
+    result = error = None
+    if metodo == "initialize":
+        chiesto = params.get("protocolVersion")
+        result = {"protocolVersion": chiesto if chiesto in MCP_PROTOCOLLI else MCP_PROTOCOLLI[0],
+                  "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "flowbridge", "version": "1"},
+                  "instructions": "L'archivio di FlowBridge: riunioni trascritte, dettature e "
+                                  "note di Marco, da iPhone e Mac. Prima cerca o elenca, poi "
+                                  "leggi l'id che serve."}
+    elif metodo == "ping":
+        result = {}
+    elif metodo == "tools/list":
+        result = {"tools": [
+            {"name": nome, "description": desc,
+             "inputSchema": {"type": "object", "properties": props, "required": req}}
+            for nome, (_, desc, props, req) in MCP_STRUMENTI.items()]}
+    elif metodo == "tools/call" and params.get("name") in MCP_STRUMENTI:
+        fn, _, props, req = MCP_STRUMENTI[params["name"]]
+        args = {k: v for k, v in (params.get("arguments") or {}).items() if k in props}
+        if any(k not in args for k in req):
+            testo, sbaglio = f"Mancano: {', '.join(k for k in req if k not in args)}", True
+        else:
+            try:
+                testo, sbaglio = fn(archive, **args), False
+            except (TypeError, ValueError, AttributeError) as e:  # argomenti del tipo sbagliato
+                testo, sbaglio = f"Argomenti non validi: {e}", True
+        result = {"content": [{"type": "text", "text": testo}], "isError": sbaglio}
+    else:
+        error = {"code": -32601, "message": f"metodo sconosciuto: {metodo}"}
+    risposta = {"jsonrpc": "2.0", "id": msg["id"]}
+    risposta.update({"error": error} if error else {"result": result})
+    return risposta
+
+
+def make_handler(archive: Archive, token: str, mcp_token: str = ""):
     class Handler(BaseHTTPRequestHandler):
         timeout = 30  # un client fermo non tiene occupato un thread per sempre
 
@@ -120,6 +279,28 @@ def make_handler(archive: Archive, token: str):
                 os.unlink(name)
                 return None, None
             return Path(name), digest.hexdigest()
+
+        def _mcp(self) -> bool:
+            path = urlparse(self.path).path
+            if not mcp_token or not path.startswith("/mcp/"):
+                return False
+            return hmac.compare_digest(path[5:].encode(), mcp_token.encode())
+
+        def do_POST(self):
+            if not self._mcp():
+                return self._reply(404)  # 404 e non 401: l'indirizzo segreto non si indovina
+            body, _ = self._receive(MAX_VOCE_BYTES)
+            if body is None:
+                return self._reply(400)
+            try:
+                msg = json.loads(body.read_bytes())
+            except ValueError:
+                return self._reply(400, {"jsonrpc": "2.0", "id": None,
+                                         "error": {"code": -32700, "message": "JSON non valido"}})
+            finally:
+                body.unlink()
+            risposta = mcp_rispondi(archive, msg)
+            self._reply(202 if risposta is None else 200, risposta)
 
         def do_PUT(self):
             if not self._authorized():
@@ -171,6 +352,8 @@ def make_handler(archive: Archive, token: str):
                 body.unlink()
 
         def do_GET(self):
+            if self._mcp():
+                return self._reply(405)  # niente flusso SSE: l'MCP risponde solo ai POST
             if not self._authorized():
                 return self._reply(401)
             url = urlparse(self.path)
@@ -219,9 +402,12 @@ def main():
         raise SystemExit("FLOWBRIDGE_ARCHIVIO_GETTONE: serve un gettone di almeno 32 caratteri")
     # Senza volume i file sparirebbero al primo rilascio: meglio non partire.
     root = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"])
+    mcp_token = os.environ.get("FLOWBRIDGE_MCP_GETTONE", "")
+    if mcp_token and len(mcp_token) < 32:
+        raise SystemExit("FLOWBRIDGE_MCP_GETTONE: serve un gettone di almeno 32 caratteri")
     port = int(os.environ.get("PORT", "8080"))
     # Un thread per richiesta: un'ora di audio che sale dal telefono non ferma il Mac.
-    server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(Archive(root), token))
+    server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(Archive(root), token, mcp_token))
     server.serve_forever()
 
 
