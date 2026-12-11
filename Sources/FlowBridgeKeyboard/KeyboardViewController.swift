@@ -9,6 +9,8 @@ private let durataImparato: Duration = .seconds(4)
 private let sessioneToccataKey = "tastieraSessioneToccata"
 /// Una dettatura finita da piu' di cosi' non si inserisce: e' di un altro momento, non di questo campo.
 private let finaleRecenteSecondi: TimeInterval = 30
+/// L'app viva (microfono pronto) prende il comando in pochi millisecondi: oltre, va aperta.
+private let attesaApp: Duration = .milliseconds(500)
 private let testoAiuto = "Tieni premuto il tasto Azione per dettare"
 private let testoSenzaAccesso = "Per dettare dalla tastiera: Impostazioni → FlowBridge → Tastiere → Accesso completo"
 private let urlDetta = "flowbridge://detta"
@@ -197,14 +199,18 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - La barra sopra i tasti
 
     /// La nuvoletta avvia o ferma la dettatura. La tastiera non puo' usare il microfono (regola di
-    /// iOS): lo chiede all'app. Se l'app ha il microfono pronto basta un comando; altrimenti si apre
-    /// un attimo FlowBridge, che lo accende, e si torna indietro con «◀» in alto a sinistra.
+    /// iOS): lo chiede all'app con un comando. Se l'app e' viva lo prende subito; se il comando e'
+    /// ancora li', l'app e' ferma o chiusa: si apre un attimo FlowBridge, che lo esegue, e si torna
+    /// indietro con «◀» in alto a sinistra.
     private func detta() {
         guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
-        try? PendingCommandStore().write(.toggleRecording)
-        let fino = (try? SharedContainer.userDefaults())?.double(forKey: FlowBridgeConstants.microfonoProntoFinoKey) ?? 0
-        if tastiera.ascolto || fino > Date().timeIntervalSince1970 { return }
-        if !apriApp() { mostraMessaggioBreve(testoAiuto) }
+        guard let comandi = try? PendingCommandStore(), (try? comandi.write(.toggleRecording)) != nil
+        else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: attesaApp)
+            guard let self, comandi.peek() != nil else { return }
+            if !self.apriApp() { self.mostraMessaggioBreve(testoAiuto) }
+        }
     }
 
     /// Le estensioni non hanno `UIApplication.shared`: l'app si raggiunge risalendo la catena dei responder.

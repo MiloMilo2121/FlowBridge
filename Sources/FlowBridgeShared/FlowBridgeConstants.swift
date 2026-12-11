@@ -52,8 +52,8 @@ public enum FlowBridgeConstants {
     /// Dopo una dettatura il microfono resta pronto (pallino arancione) per la prossima: da sottofondo
     /// iOS lascia ripartire solo un'app che ha gia' l'audio aperto. Come la «Flow session» di Wispr Flow.
     public static let microfonoProntoSecondi: TimeInterval = 5 * 60
-    /// Fino a quando il microfono e' pronto (secondi dal 1970), letto dalla tastiera.
-    public static let microfonoProntoFinoKey = "microfonoProntoFino"
+    /// Oltre questa eta' un comando di avvio o stop non si esegue piu': nessuno lo aspetta.
+    public static let comandoScadeSecondi: TimeInterval = 30
 
     public static let safetyBufferDirectoryName = "SafetyBuffer"
     /// AAC bitrate: transparent for speech, ~29 MB per hour.

@@ -40,10 +40,10 @@ final class VoceDiarioTests: XCTestCase {
 
     /// Se le parole diventassero una dettatura, il vocabolario intero comparirebbe nel Diario.
     func testLeParoleNonSiMostranoMaArrivanoAllaDettatura() throws {
-        let json = #"{"schema":1,"id":"1B0E3C2A-7D41-4F8E-9A16-2C4E6B8D0F13","quando":"2026-12-02T21:05:00+01:00","dispositivo":"mac","tipo":"parole","testo":"Iusful\nNewco"}"#
+        let json = #"{"schema":1,"id":"1B0E3C2A-7D41-4F8E-9A16-2C4E6B8D0F13","quando":"2026-12-02T21:05:00+01:00","dispositivo":"mac","tipo":"parole","testo":"Orbel\nZentrix"}"#
         let voce = try JSONDecoder().decode(VoceDiario.self, from: Data(json.utf8))
         XCTAssertNil(voce.record)
-        XCTAssertEqual(voce.parole, ["Iusful", "Newco"])
+        XCTAssertEqual(voce.parole, ["Orbel", "Zentrix"])
     }
 
     /// Dopo «Ripassa» la stessa riunione non deve comparire due volte.

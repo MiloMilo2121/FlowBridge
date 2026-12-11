@@ -206,7 +206,13 @@ final class FlowBridgeCoordinator: ObservableObject {
             return
         }
 
-        guard let command = pendingCommandStore?.consume()?.command else { return }
+        // Un comando che nessuno ha eseguito subito (l'app era chiusa e non si e' aperta) non deve
+        // far partire una dettatura minuti dopo, alla prossima apertura.
+        guard let pending = pendingCommandStore?.consume(),
+              pending.command == .transcribeQueuedAudio
+                || Date().timeIntervalSince(pending.createdAt) < FlowBridgeConstants.comandoScadeSecondi
+        else { return }
+        let command = pending.command
 
         switch command {
         case .toggleRecording:
@@ -371,17 +377,13 @@ final class FlowBridgeCoordinator: ObservableObject {
         await consumePendingCommand()
     }
 
-    /// Il microfono resta pronto qualche minuto dopo una dettatura (lo accende il motore allo stop):
-    /// la tastiera lo sa dalla data scritta qui, e allo scadere si spegne.
+    /// Il microfono resta pronto qualche minuto dopo una dettatura (lo accende il motore allo stop),
+    /// e allo scadere si spegne.
     private func tieniProntoIlMicrofono() {
-        let fino = Date().addingTimeInterval(FlowBridgeConstants.microfonoProntoSecondi)
-        try? SharedContainer.userDefaults().set(fino.timeIntervalSince1970,
-                                                forKey: FlowBridgeConstants.microfonoProntoFinoKey)
         microfonoProntoTask?.cancel()
         microfonoProntoTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(FlowBridgeConstants.microfonoProntoSecondi))
             guard !Task.isCancelled, let self, self.state.isSettled else { return }
-            try? SharedContainer.userDefaults().removeObject(forKey: FlowBridgeConstants.microfonoProntoFinoKey)
             self.activityController.chiudiPronta()
             await self.transcriber.spegniIlMicrofono()
         }

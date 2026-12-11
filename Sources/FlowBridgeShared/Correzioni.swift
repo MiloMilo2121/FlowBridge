@@ -40,6 +40,8 @@ public enum Correzioni {
         for (p, q) in zip(uguali, uguali.dropFirst()) {
             let da = a[(p.0 + 1)..<q.0], verso = b[(p.1 + 1)..<q.1]
             guard !da.isEmpty, !verso.isEmpty, da.count <= maxParole, verso.count <= maxParole else { continue }
+            // Tutto il testo cambiato da bordo a bordo e' un altro messaggio scritto nel campo.
+            if p.0 == -1 && q.0 == a.count { continue }
             let alBordo = p.0 == -1 || q.0 == a.count
             if alBordo && verso.count > da.count { continue }
             let x = nudo(da), y = nudo(verso)
