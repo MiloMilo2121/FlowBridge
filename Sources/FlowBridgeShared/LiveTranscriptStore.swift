@@ -38,6 +38,37 @@ public struct LiveTranscriptSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+/// Cosa fa la tastiera la prima volta che vede una sessione. iOS ricrea la tastiera quando
+/// ricompare: la nuova istanza non sa cosa c'e' gia' nel campo, glielo dice `scritto`.
+public enum PrimaVista: Equatable {
+    /// Scrive nel campo, partendo dal testo che c'e' gia' («» se non c'e' niente).
+    case scrivi(da: String)
+    /// Parole rimaste da una dettatura caduta: questa istantanea si salta, le prossime valgono.
+    case ignora
+    /// Una dettatura gia' scritta per intero, o finita da tempo: il campo non si tocca e non si
+    /// osserva, perche' la tastiera ricreata puo' essere in un altro campo.
+    case chiusa
+}
+
+extension LiveTranscriptSnapshot {
+    public static let finaleRecenteSecondi: TimeInterval = 30
+    /// Mentre si parla arriva un'istantanea al secondo: una piu' vecchia e' di una sessione caduta o in pausa.
+    public static let parzialeRecenteSecondi: TimeInterval = 5
+    public static let ripresaSecondi: TimeInterval = 120
+
+    /// - Parameter scritto: il testo che un'altra istanza della tastiera ha gia' messo nel campo
+    ///   per questa sessione; nil se nessuna l'ha toccata.
+    public func primaVista(scritto: String?, adesso: Date = Date()) -> PrimaVista {
+        let eta = adesso.timeIntervalSince(updatedAt)
+        if let scritto {
+            if isFinal, scritto == text { return .chiusa }
+            return isFinal && eta > Self.ripresaSecondi ? .chiusa : .scrivi(da: scritto)
+        }
+        if isFinal { return eta > Self.finaleRecenteSecondi ? .chiusa : .scrivi(da: "") }
+        return eta > Self.parzialeRecenteSecondi ? .ignora : .scrivi(da: "")
+    }
+}
+
 public final class LiveTranscriptStore: @unchecked Sendable {
     public static let key = "liveTranscriptSnapshot"
 

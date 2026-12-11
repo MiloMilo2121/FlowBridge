@@ -1,4 +1,4 @@
-import ActivityKit
+@preconcurrency import ActivityKit
 import FlowBridgeShared
 import Foundation
 
@@ -16,6 +16,10 @@ import Foundation
 final class DictationActivityController {
     private var activity: Activity<DictationActivityAttributes>?
     private var tail: Task<Void, Never> = Task {}
+    private(set) var lastRefusal: String?
+    /// L'attivita' di una dettatura finita, tenuta accesa mentre il microfono e' pronto: la prossima
+    /// dettatura la riusa, cosi' l'isola risponde subito e iOS non toglie l'audio nel frattempo.
+    private var pronta: Activity<DictationActivityAttributes>?
 
     var isActive: Bool {
         activity != nil
@@ -33,8 +37,15 @@ final class DictationActivityController {
     /// must abort rather than record into a session the system will tear
     /// down.
     @discardableResult
-    func start(sessionID: UUID, startedAt: Date) -> Bool {
+    func start(sessionID: UUID, startedAt: Date, isMeeting: Bool) -> Bool {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+        if !isMeeting, let riusata = pronta {
+            pronta = nil
+            activity = riusata
+            update(phase: .recording, transcriptPreview: "", startedAt: startedAt)
+            return true
+        }
+        chiudiPronta()
         end(immediately: true)
 
         let state = DictationActivityAttributes.ContentState(
@@ -42,10 +53,18 @@ final class DictationActivityController {
             transcriptPreview: "",
             startedAt: startedAt
         )
-        activity = try? Activity<DictationActivityAttributes>.request(
-            attributes: DictationActivityAttributes(sessionID: sessionID),
-            content: ActivityContent(state: state, staleDate: nil)
-        )
+        do {
+            activity = try Activity<DictationActivityAttributes>.request(
+                attributes: DictationActivityAttributes(sessionID: sessionID, isMeeting: isMeeting),
+                content: ActivityContent(state: state, staleDate: nil)
+            )
+            lastRefusal = nil
+        } catch {
+            // Il motivo del rifiuto arriva fino allo schermo: senza, «sono spente» era l'unico indizio.
+            activity = nil
+            lastRefusal = String(describing: error)
+            print("Live Activity rifiutata: \(error)")
+        }
         return activity != nil
     }
 
@@ -61,8 +80,12 @@ final class DictationActivityController {
         }
     }
 
-    /// Shows the final state briefly, then dismisses.
-    func finish(transcriptPreview: String, startedAt: Date, failed: Bool = false) {
+    /// Mostra lo stato finale e poi chiude. Con `avvisa` l'isola si apre a meta' per qualche
+    /// secondo con il testo appena copiato: si legge senza aprire l'app.
+    /// Con `restaPronta` l'attivita' non si chiude: dopo l'avviso passa a «pronto» finche' il
+    /// microfono resta acceso (`chiudiPronta` la chiude allo scadere).
+    func finish(transcriptPreview: String, startedAt: Date, failed: Bool = false,
+                avvisa: Bool = false, copiato: Bool = false, restaPronta: Bool = false) {
         guard let activity else { return }
         self.activity = nil
 
@@ -71,12 +94,39 @@ final class DictationActivityController {
             transcriptPreview: transcriptPreview,
             startedAt: startedAt
         )
-        enqueue {
-            await activity.end(
-                ActivityContent(state: state, staleDate: nil),
-                dismissalPolicy: .after(.now + FlowBridgeConstants.liveActivityIdleDismissSeconds)
-            )
+        let contenuto = ActivityContent(state: state, staleDate: nil)
+        guard avvisa else {
+            enqueue {
+                await activity.end(contenuto, dismissalPolicy: .after(.now + FlowBridgeConstants.liveActivityIdleDismissSeconds))
+            }
+            return
         }
+        // Un'attivita' chiusa sparisce subito dall'isola: prima l'aggiornamento con l'avviso, che la
+        // apre, e la chiusura qualche secondo dopo, fuori dalla coda per non frenare la sessione dopo.
+        enqueue {
+            await activity.update(contenuto, alertConfiguration: AlertConfiguration(
+                title: copiato ? "Copiato" : "Pronta", body: LocalizedStringResource(stringLiteral: transcriptPreview), sound: .default
+            ))
+        }
+        if restaPronta { pronta = activity }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(FlowBridgeConstants.liveActivityIdleDismissSeconds))
+            guard let self else { return }
+            guard restaPronta else {
+                return self.enqueue { await activity.end(contenuto, dismissalPolicy: .immediate) }
+            }
+            // Se nel frattempo e' partita un'altra dettatura, l'attivita' e' di nuovo sua.
+            guard self.pronta === activity else { return }
+            let attesa = DictationActivityAttributes.ContentState(phase: .pronto, transcriptPreview: "",
+                                                                  startedAt: Date())
+            self.enqueue { await activity.update(ActivityContent(state: attesa, staleDate: nil)) }
+        }
+    }
+
+    func chiudiPronta() {
+        guard let vecchia = pronta else { return }
+        pronta = nil
+        enqueue { await vecchia.end(nil, dismissalPolicy: .immediate) }
     }
 
     func end(immediately: Bool) {
@@ -88,7 +138,7 @@ final class DictationActivityController {
     }
 
     /// Appends `operation` after whatever is already queued, preserving order.
-    private func enqueue(_ operation: @escaping @Sendable () async -> Void) {
+    private func enqueue(_ operation: @escaping @MainActor () async -> Void) {
         let previous = tail
         tail = Task {
             await previous.value

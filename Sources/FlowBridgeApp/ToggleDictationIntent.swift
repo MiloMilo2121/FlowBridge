@@ -3,9 +3,9 @@ import FlowBridgeShared
 import Foundation
 
 struct ToggleDictationIntent: AppIntent {
-    static var title: LocalizedStringResource = "Toggle Dictation"
-    static var description = IntentDescription("Start or stop FlowBridge dictation.")
-    static var openAppWhenRun = true
+    static let title: LocalizedStringResource = "Detta con l'app aperta"
+    static let description = IntentDescription("Apre FlowBridge e avvia o ferma la dettatura.")
+    static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {
         try PendingCommandStore().write(.toggleRecording)
@@ -14,9 +14,9 @@ struct ToggleDictationIntent: AppIntent {
 }
 
 struct TranscribeQueuedAudioIntent: AppIntent {
-    static var title: LocalizedStringResource = "Transcribe Queued Audio"
-    static var description = IntentDescription("Transcribe the latest audio file queued by FlowBridge.")
-    static var openAppWhenRun = true
+    static let title: LocalizedStringResource = "Trascrivi l'audio condiviso"
+    static let description = IntentDescription("Trascrive l'ultimo audio condiviso con FlowBridge.")
+    static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {
         try PendingCommandStore().write(.transcribeQueuedAudio)
@@ -29,29 +29,28 @@ struct FlowBridgeShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: StartDictationIntent(),
             phrases: [
-                "Dictate with \(.applicationName)",
-                "\(.applicationName) dictation"
+                "Detta con \(.applicationName)",
+                "Dettatura \(.applicationName)"
             ],
-            shortTitle: "Quick Dictation",
+            shortTitle: "Detta",
             systemImageName: "waveform"
         )
 
         AppShortcut(
             intent: ToggleDictationIntent(),
             phrases: [
-                "Toggle \(.applicationName)",
-                "Start \(.applicationName) dictation"
+                "Apri \(.applicationName) e detta"
             ],
-            shortTitle: "Dictate",
+            shortTitle: "Detta nell'app",
             systemImageName: "mic.fill"
         )
 
         AppShortcut(
             intent: TranscribeQueuedAudioIntent(),
             phrases: [
-                "Transcribe with \(.applicationName)"
+                "Trascrivi con \(.applicationName)"
             ],
-            shortTitle: "Transcribe",
+            shortTitle: "Trascrivi",
             systemImageName: "waveform"
         )
     }

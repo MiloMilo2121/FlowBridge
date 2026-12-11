@@ -1,6 +1,7 @@
 import FlowBridgeShared
 import SwiftUI
 import UIKit
+import os
 
 @MainActor
 final class FlowBridgeCoordinator: ObservableObject {
@@ -11,43 +12,55 @@ final class FlowBridgeCoordinator: ObservableObject {
 
     enum State: Equatable {
         case idle
-        case warming
+        /// Set before the first await of a start, so a second start
+        /// (double tap, Action Button pressed twice) is refused.
+        case starting
         case recording(startedAt: Date)
         case transcribing
         case ready
         case failed(String)
+
+        /// No work in flight: a new start or job may begin.
+        var isSettled: Bool {
+            switch self {
+            case .idle, .ready, .failed: true
+            case .starting, .recording, .transcribing: false
+            }
+        }
     }
 
     @Published private(set) var state: State = .idle
     @Published private(set) var lastTranscript: TranscriptRecord?
     @Published private(set) var statusMessage: String?
     @Published private(set) var recordingElapsed: TimeInterval?
+    @Published private(set) var microphoneLevel: Float = 0
+    /// Which flow is recording or transcribing, nil when idle.
+    @Published private(set) var activeMode: CloudEngine.Mode?
     /// Safety-buffer recordings automatic recovery gave up on; listed in
     /// Settings so the audio is never stranded on disk.
     @Published private(set) var unrecoveredDictations: [AudioSafetyBuffer.PendingRecording] = []
 
-    // Starts as the bundled default; bootstrap swaps in the configured
-    // engine (the factory is async: the Apple engine's locale check is).
-    private var transcriber: any TranscriptionEngine = WhisperEngine()
-    private var enginePreference = EnginePreference.whisper
+    private let transcriber = CloudEngine()
     private let activityController = DictationActivityController()
-    private let polisher = TranscriptPolisher.shared
     private var transcriptStore: TranscriptStore?
     private var historyStore: TranscriptHistoryStore?
-    private var statsStore: DictationStatsStore?
-    private var toneStore: ToneContextStore?
     private var pendingCommandStore: PendingCommandStore?
     private var elapsedTask: Task<Void, Never>?
     private var maxDurationTask: Task<Void, Never>?
-    private var memoryWarningObserver: NSObjectProtocol?
     private var commandObserver: DarwinNotificationObserver?
     private var liveSnapshotObserver: DarwinNotificationObserver?
     private var lastActivityPreview = ""
     private var lastActivityPushAt = Date.distantPast
-    /// Identifies the warm-up in flight; cleared by abortWarmup so a start
-    /// that completes after the user cancelled tears itself down instead of
-    /// resurrecting the session.
-    private var warmupToken: UUID?
+    /// Per misurare: dal tocco al microfono acceso, e dal rilascio al testo.
+    static let tempiKey = "ultimiTempi"
+    private var comandoCreato: Date?
+    private var microfonoInMs = 0
+    /// Bumped whenever history changes, so lists reload.
+    @Published private(set) var historyRevision = 0
+    /// Le riunioni partite per la pipeline del Mac, finche' il testo non torna.
+    @Published private(set) var riunioniInAttesa: [Archivio.InAttesa] = []
+    private let archivio = Archivio()
+    private var microfonoProntoTask: Task<Void, Never>?
 
     init() {
         // Handlers go in here, not in `bootstrap()`: an intent can be the
@@ -56,40 +69,48 @@ final class FlowBridgeCoordinator: ObservableObject {
         // dictating. `AppDelegate` touches `.shared` at launch so this runs
         // before any intent can.
         registerCommandHub()
-
-        memoryWarningObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.didReceiveMemoryWarningNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                await self?.handleMemoryWarning()
-            }
-        }
     }
 
     deinit {
         elapsedTask?.cancel()
         maxDurationTask?.cancel()
-        if let memoryWarningObserver {
-            NotificationCenter.default.removeObserver(memoryWarningObserver)
-        }
     }
 
     func bootstrap() async {
         transcriptStore = try? TranscriptStore()
         historyStore = try? TranscriptHistoryStore()
-        statsStore = try? DictationStatsStore()
-        toneStore = try? ToneContextStore()
         pendingCommandStore = try? PendingCommandStore()
         lastTranscript = transcriptStore?.latest()
-        await refreshEngineIfNeeded(force: true)
+        historyRevision += 1
         await recoverInterruptedDictationIfNeeded()
         // Observers come up only after recovery so a user trigger that fires
         // mid-recovery is deferred (see consumePendingCommand), not raced.
         registerObservers()
         await consumePendingCommand()
         await processQueuedAudioIfNeeded()
+        await sincronizzaArchivio()
+    }
+
+    /// Il testo di una riunione corretto a mano resta su questo telefono; le parole cambiate vanno
+    /// al Mac come correzioni, e da li' nel vocabolario.
+    func correggi(_ id: UUID, testo: String, imparate: [Correzioni.Coppia]) async {
+        try? await historyStore?.aggiorna(testo: testo, id: id)
+        historyRevision += 1
+        for coppia in imparate {
+            try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, call: "voce:\(id.uuidString)"))
+        }
+        if !imparate.isEmpty { await sincronizzaArchivio() }
+    }
+
+    /// Un giro con l'archivio condiviso. Chiede a iOS qualche secondo in piu' se l'app va in
+    /// sottofondo a meta' caricamento.
+    // scorciatoia: una riunione lunga che non finisce di salire in quei secondi riparte da capo alla
+    // prossima apertura; se succede spesso, serve una URLSession in background.
+    func sincronizzaArchivio() async {
+        let compito = UIApplication.shared.beginBackgroundTask(withName: "archivio")
+        defer { UIApplication.shared.endBackgroundTask(compito) }
+        if let historyStore, await archivio.sincronizza(storia: historyStore) { historyRevision += 1 }
+        riunioniInAttesa = Archivio.inAttesa()
     }
 
     /// Wires App Intents to this coordinator.
@@ -135,8 +156,12 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// not viable so the intent can fall back to opening the app.
     func startBackgroundDictation() async throws {
         switch state {
-        case .recording, .warming:
-            // Already started (or starting): the request is satisfied.
+        case .recording where activeMode == .dictation:
+            // Il tasto Azione ha un solo controllo: la seconda pressione ferma la dettatura.
+            await stopRecordingAndTranscribe()
+            return
+        case .recording, .starting:
+            // Una riunione in corso non si ferma dal tasto Azione; un avvio a meta' e' gia' servito.
             return
         case .transcribing:
             // Finishing the previous dictation (or recovering one). Starting
@@ -151,13 +176,14 @@ final class FlowBridgeCoordinator: ObservableObject {
         // Without a Live Activity the system stops background audio, so this
         // path is only viable if the activity can actually go up.
         guard activityController.isAvailable else {
+            Self.log.error("attività in tempo reale non autorizzate per FlowBridge")
             throw FlowBridgeError.liveActivityUnavailable
         }
 
-        await startRecording(requestPermission: false, requiresActivity: true)
+        await startRecording(.dictation, requestPermission: false, requiresActivity: true)
 
         guard case .recording = state else {
-            throw FlowBridgeError.recorderFailed(statusMessage ?? "Background start failed.")
+            throw FlowBridgeError.recorderFailed(statusMessage ?? "avvio in sottofondo non riuscito")
         }
     }
 
@@ -166,16 +192,13 @@ final class FlowBridgeCoordinator: ObservableObject {
         case .active:
             await consumePendingCommand()
             await processQueuedAudioIfNeeded()
+            await sincronizzaArchivio()
         case .background:
             switch state {
             case .recording:
-                statusMessage = "Live bridge active"
-            case .warming, .transcribing:
-                // Work is in flight; unloading now would kill it. The idle
-                // TTL reclaims the model memory afterwards.
+                statusMessage = "Registro in sottofondo"
+            case .idle, .starting, .ready, .failed, .transcribing:
                 break
-            case .idle, .ready, .failed:
-                await transcriber.unload()
             }
         case .inactive:
             break
@@ -198,11 +221,19 @@ final class FlowBridgeCoordinator: ObservableObject {
             return
         }
 
-        guard let command = pendingCommandStore?.consume()?.command else { return }
+        // Un comando che nessuno ha eseguito subito (l'app era chiusa e non si e' aperta) non deve
+        // far partire una dettatura minuti dopo, alla prossima apertura.
+        guard let pending = pendingCommandStore?.consume(),
+              pending.command == .transcribeQueuedAudio
+                || Date().timeIntervalSince(pending.createdAt) < FlowBridgeConstants.comandoScadeSecondi
+        else { return }
+        let command = pending.command
 
         switch command {
         case .toggleRecording:
+            comandoCreato = pending.createdAt
             await toggleRecording()
+            comandoCreato = nil
         case .stopRecording:
             await stopIfRecording()
         case .transcribeQueuedAudio:
@@ -210,16 +241,24 @@ final class FlowBridgeCoordinator: ObservableObject {
         }
     }
 
+    /// Action Button, intents and the keyboard: start or stop a dictation.
     func toggleRecording() async {
+        await toggle(.dictation)
+    }
+
+    /// The Record button in the app: start or stop a meeting.
+    func toggleMeeting() async {
+        await toggle(.meeting)
+    }
+
+    private func toggle(_ mode: CloudEngine.Mode) async {
         switch state {
         case .recording:
             await stopRecordingAndTranscribe()
-        case .warming:
-            await abortWarmup()
-        case .transcribing:
+        case .starting, .transcribing:
             break
         case .idle, .ready, .failed:
-            await startRecording()
+            await startRecording(mode)
         }
     }
 
@@ -228,76 +267,19 @@ final class FlowBridgeCoordinator: ObservableObject {
     }
 
     var history: TranscriptHistoryStore? { historyStore }
-    var stats: DictationStatsStore? { statsStore }
-    var toneContext: ToneContextStore? { toneStore }
-
-    func copyLastTranscript() async {
-        guard let text = lastTranscript?.text else { return }
-        UIPasteboard.general.string = text
-        HapticPlayer.transcriptReady()
-    }
-
-    func unloadModel() async {
-        await transcriber.unload()
-        statusMessage = "Model unloaded"
-    }
-
-    /// An engine change in Settings takes effect at the next dictation
-    /// (never mid-session): unload the old engine and build the new one.
-    private func refreshEngineIfNeeded(force: Bool = false) async {
-        let preference = EnginePreference.current
-        // Selection satisfied as-is: the common path costs nothing.
-        guard force || preference != enginePreference else { return }
-        // Either a new selection or a standing fallback. Resolve before
-        // building: a fallback that still resolves to the engine already
-        // loaded is not rebuilt on every dictation, and one whose cause
-        // went away (key added, locale supported) is.
-        let resolved = await EngineFactory.resolve(preference)
-        guard force || resolved != enginePreference else { return }
-        switch state {
-        case .idle, .ready, .failed:
-            await transcriber.unload()
-            let built = EngineFactory.make(resolved)
-            transcriber = built.engine
-            // Record the engine we ACTUALLY got, not the one that was
-            // asked for, so the status can tell the user which is running.
-            enginePreference = built.resolved
-            if built.resolved != preference, built.resolved == .whisper {
-                // Only the downgrade is worth interrupting the user for:
-                // silently dictating with a different engine than the one
-                // selected is the kind of thing that reads as a bug.
-                statusMessage = "\(preference.displayName) isn't available — using \(built.resolved.displayName)"
-            }
-        case .warming, .recording, .transcribing:
-            break
-        }
-    }
-
-    /// True when the engine in use is not the one the user selected, so the
-    /// recording status can say why.
-    private var engineFallbackNote: String? {
-        let selected = EnginePreference.current
-        guard selected != enginePreference, enginePreference == .whisper else { return nil }
-        return "\(selected.displayName) isn't available — using \(enginePreference.displayName)"
-    }
 
     /// - Parameter requiresActivity: background starts only. Without a
     ///   visible Live Activity the system tears the audio down, so a refused
-    ///   activity request fails the start before the engine warms.
-    private func startRecording(requestPermission: Bool = true, requiresActivity: Bool = false) async {
-        // Only a settled coordinator may start: during warm-up, recording or
+    ///   activity request fails the start.
+    private func startRecording(_ mode: CloudEngine.Mode, requestPermission: Bool = true, requiresActivity: Bool = false) async {
+        // Only a settled coordinator may start: during recording or
         // transcription (including recovery) a start would overwrite the
         // state of the work in flight.
-        switch state {
-        case .idle, .ready, .failed:
-            break
-        case .warming, .recording, .transcribing:
-            return
-        }
-        await refreshEngineIfNeeded()
+        guard state.isSettled else { return }
+        state = .starting
+        activeMode = mode
         let startedAt = Date()
         let sessionID = UUID()
-        var warmupStarted = false
         do {
             if requestPermission {
                 guard await MicrophonePermission.request() else {
@@ -309,110 +291,46 @@ final class FlowBridgeCoordinator: ObservableObject {
                 }
             }
 
-            state = .warming
-            statusMessage = "Loading local engine"
             lastActivityPreview = ""
             lastActivityPushAt = .distantPast
-            warmupToken = sessionID
-            warmupStarted = true
-            // The Live Activity goes up before the engine warms: the island
-            // responds to the trigger instantly, and background starts via
+            // The Live Activity goes up first: background starts via
             // AudioRecordingIntent require a visible activity to keep audio.
-            // Foreground dictation works without one, so a refusal here is
-            // only fatal on the background path.
-            let activityStarted = activityController.start(sessionID: sessionID, startedAt: startedAt)
+            let activityStarted = activityController.start(sessionID: sessionID, startedAt: startedAt, isMeeting: mode == .meeting)
             if requiresActivity, !activityStarted {
+                if let motivo = activityController.lastRefusal {
+                    throw FlowBridgeError.recorderFailed("iOS non apre l'attività in tempo reale (\(motivo))")
+                }
                 throw FlowBridgeError.liveActivityUnavailable
             }
-            try await startLiveWithWarmupDeadline(sessionID: sessionID)
-
-            // The user may have cancelled while we were warming.
-            guard warmupToken == sessionID else {
-                await transcriber.unload()
-                return
+            do {
+                try await transcriber.startLiveTranscription(sessionID: sessionID, mode: mode)
+            } catch let error as FlowBridgeError {
+                throw error
+            } catch {
+                throw FlowBridgeError.recorderFailed(error.localizedDescription)
             }
-            warmupToken = nil
+            microfonoInMs = Int(Date().timeIntervalSince(comandoCreato ?? startedAt) * 1000)
+
             state = .recording(startedAt: startedAt)
-            // The cloud badge is not decoration: while this engine is active
-            // the audio WILL leave the device, and the user must see it.
-            let base = enginePreference == .cloud
-                ? "Cloud dictation — audio leaves this iPhone"
-                : "Live bridge active"
-            statusMessage = engineFallbackNote.map { "\(base) — \($0)" } ?? base
+            statusMessage = nil
             startElapsedTimer(from: startedAt)
             startMaxDurationTimer()
             HapticPlayer.listeningStarted()
             UIAccessibility.post(notification: .announcement, argument: "Listening")
-            Task { await polisher.prewarm() }
         } catch {
-            // If the user cancelled mid-warm-up, abortWarmup already cleaned
-            // up and set a friendly status; a late failure from the torn-down
-            // engine must not clobber that with an error state.
-            if warmupStarted, warmupToken != sessionID {
-                await transcriber.unload()
-                return
-            }
-            warmupToken = nil
             activityController.end(immediately: true)
+            activeMode = nil
             fail(error)
-            // Tear down whatever the engine half-started (audio session,
-            // stream). On a warm-up timeout the engine may still be
-            // unwinding: `startLiveWithWarmupDeadline` owns the teardown in
-            // that case, and unloading a second time would race it.
-            if !isWarmupTimeout(error) {
-                await transcriber.unload()
-            }
+            await transcriber.unload()
         }
     }
 
-    private func isWarmupTimeout(_ error: Error) -> Bool {
-        (error as? FlowBridgeError) == .warmupTimedOut
-    }
-
-    /// Runs the engine warm-up against a hard deadline: an engine that hangs
-    /// while loading (model load, speech-asset install) must not pin the app
-    /// in `.warming` with the mic indicator and Live Activity held.
-    ///
-    /// The engine's own errors propagate. If the deadline wins, the start
-    /// is abandoned and `FlowBridgeError.warmupTimedOut` is thrown; the
-    /// engine is torn down by the deadline's own `onAbandon` hook rather
-    /// than here, because it may still be mid-start.
-    private func startLiveWithWarmupDeadline(sessionID: UUID) async throws {
-        let engine = transcriber
-        do {
-            try await withDeadline(
-                .seconds(FlowBridgeConstants.warmupTimeoutSeconds),
-                onTimeout: { throw FlowBridgeError.warmupTimedOut },
-                operation: {
-                    try await engine.startLiveTranscription(sessionID: sessionID)
-                },
-                // The engine is no longer needed either way: the session
-                // is already failed, so release the model and any half
-                // started audio session as soon as it unwinds.
-                onAbandon: { await engine.unload() }
-            )
-        } catch let error as FlowBridgeError {
-            throw error
-        } catch {
-            throw FlowBridgeError.recorderFailed(error.localizedDescription)
-        }
-    }
-
-    /// User-initiated cancel while the engine is still warming up.
-    private func abortWarmup() async {
-        guard case .warming = state else { return }
-        warmupToken = nil
-        activityController.end(immediately: true)
-        state = .idle
-        statusMessage = "Dictation cancelled"
-        await transcriber.unload()
-    }
-
-    private func stopRecordingAndTranscribe(skipPolish: Bool = false) async {
+    private func stopRecordingAndTranscribe() async {
         elapsedTask?.cancel()
         maxDurationTask?.cancel()
         recordingElapsed = nil
         HapticPlayer.listeningStopped()
+        if activeMode == .dictation { tieniProntoIlMicrofono() }
 
         let recordingStartedAt: Date
         if case .recording(let startedAt) = state {
@@ -430,37 +348,52 @@ final class FlowBridgeCoordinator: ObservableObject {
                 startedAt: recordingStartedAt
             )
 
+            if activeMode == .meeting, Archivio.configurato {
+                // La riunione la trascrive la pipeline del Mac: vocabolario, correzione, cancello.
+                let file = try await transcriber.stopKeepingRecording()
+                try Archivio.accoda(file, inizio: recordingStartedAt, durata: duration)
+                statusMessage = "Riunione inviata al Mac per la trascrizione"
+                state = .ready
+                activityController.finish(transcriptPreview: "", startedAt: recordingStartedAt)
+                HapticPlayer.transcriptReady()
+                activeMode = nil
+                refreshUnrecoveredDictations()
+                await sincronizzaArchivio()
+                await consumePendingCommand()
+                return
+            }
+            var copiato = false
+            let rilascio = Date()
             let record = try await transcriber.stopLiveTranscription(duration: duration)
-
-            // Deterministic spoken commands first ("punto", "a capo", …),
-            // then the on-device polish with the current tone target. The
-            // engine's verbatim text always survives in rawText.
-            var workingText = record.text
-            if Self.voiceCommandsEnabled {
-                workingText = VoiceCommandProcessor.apply(to: workingText)
+            UserDefaults.standard.set(
+                "microfono in \(microfonoInMs) ms, testo in \(Int(Date().timeIntervalSince(rilascio) * 1000)) ms",
+                forKey: Self.tempiKey)
+            // Fuori dalla partenza: chi detta solo dal tasto Azione non apre mai l'app.
+            Calendario.aggiornaContesto()
+            try? await historyStore?.add(record)
+            if record.source == .meeting {
+                statusMessage = "Riunione trascritta"
+            } else {
+                // Only dictations go to the clipboard and the keyboard.
+                try transcriptStore?.save(record)
+                lastTranscript = record
+                copiato = Self.copia(record.text)
+                statusMessage = copiato ? "Copiato" : "Pronta: la inserisce la tastiera FlowBridge"
             }
-            if !skipPolish {
-                let tone = toneStore?.currentTone() ?? .neutral
-                workingText = await polishBounded(workingText, tone: tone)
-            }
-            let finalRecord = workingText == record.text ? record : record.polished(workingText)
-
-            try? await historyStore?.add(finalRecord)
-            statsStore?.record(text: finalRecord.text, audioDuration: duration)
-
-            let delivered = sessionAppendedRecord(for: finalRecord) ?? finalRecord
-            try transcriptStore?.save(delivered)
-            lastTranscript = delivered
-            UIPasteboard.general.string = delivered.text
             state = .ready
-            statusMessage = delivered.id == finalRecord.id ? "Clipboard updated" : "Appended to previous dictation"
-            activityController.finish(transcriptPreview: delivered.text, startedAt: recordingStartedAt)
+            historyRevision += 1
+            activityController.finish(transcriptPreview: record.text, startedAt: recordingStartedAt,
+                                      avvisa: record.source != .meeting, copiato: copiato,
+                                      restaPronta: record.source != .meeting)
             HapticPlayer.transcriptReady()
-            UIAccessibility.post(notification: .announcement, argument: "Transcript ready")
+            UIAccessibility.post(notification: .announcement, argument: "Trascrizione pronta")
         } catch {
             activityController.finish(transcriptPreview: "", startedAt: recordingStartedAt, failed: true)
             fail(error)
         }
+        activeMode = nil
+        refreshUnrecoveredDictations()
+        Task { await sincronizzaArchivio() }
 
         // Queued-audio work (share extension) that arrived while this
         // transcription ran was left in the store: drain it now that the
@@ -468,60 +401,16 @@ final class FlowBridgeCoordinator: ObservableObject {
         await consumePendingCommand()
     }
 
-    /// Polish with a hard latency budget: transcripts over the length cap
-    /// skip the model entirely, and a polish slower than the deadline is
-    /// abandoned in favor of the raw text. Stop-to-ready stays bounded no
-    /// matter what the model does.
-    private func polishBounded(_ text: String, tone: ToneProfile) async -> String {
-        guard text.count <= FlowBridgeConstants.maxPolishCharacters else { return text }
-        let polisher = self.polisher
-
-        // The deadline wins over the raw text, and the polish itself is
-        // abandoned (not cancelled: FoundationModels does not reliably
-        // observe cancellation) — its result is simply discarded.
-        return (try? await withDeadline(
-            .seconds(FlowBridgeConstants.polishDeadlineSeconds),
-            onTimeout: { text },
-            operation: {
-                await polisher.polish(text, tone: tone)
-            }
-        )) ?? text
-    }
-
-    private static var voiceCommandsEnabled: Bool {
-        let defaults = try? SharedContainer.userDefaults()
-        return defaults?.object(forKey: FlowBridgeConstants.voiceCommandsEnabledKey) as? Bool ?? true
-    }
-
-    private static var sessionAppendWindow: TimeInterval {
-        let defaults = try? SharedContainer.userDefaults()
-        guard let value = defaults?.object(forKey: FlowBridgeConstants.sessionAppendWindowKey) as? Double else {
-            return FlowBridgeConstants.sessionAppendWindowDefault
+    /// Il microfono resta pronto qualche minuto dopo una dettatura (lo accende il motore allo stop),
+    /// e allo scadere si spegne.
+    private func tieniProntoIlMicrofono() {
+        microfonoProntoTask?.cancel()
+        microfonoProntoTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(FlowBridgeConstants.microfonoProntoSecondi))
+            guard !Task.isCancelled, let self, self.state.isSettled else { return }
+            self.activityController.chiudiPronta()
+            await self.transcriber.spegniIlMicrofono()
         }
-        return value
-    }
-
-    /// Session append: a dictation finished shortly after the previous one
-    /// continues it — the delivered transcript (clipboard/keyboard) is the
-    /// merge, while history keeps the individual takes.
-    private func sessionAppendedRecord(for record: TranscriptRecord) -> TranscriptRecord? {
-        let window = Self.sessionAppendWindow
-        guard window > 0,
-              let last = lastTranscript,
-              last.source == .microphone || last.source == .recovered,
-              record.createdAt.timeIntervalSince(last.createdAt) <= window,
-              // Chains don't grow forever: UserDefaults and the clipboard
-              // are not blob stores. Past the cap, start a fresh record.
-              last.text.count + record.text.count + 1 <= FlowBridgeConstants.sessionAppendMaxCharacters else {
-            return nil
-        }
-
-        return TranscriptRecord(
-            text: last.text + " " + record.text,
-            language: record.language,
-            audioDuration: last.audioDuration + record.audioDuration,
-            source: .microphone
-        )
     }
 
     /// Streams the latest live snapshot into the Live Activity while
@@ -550,16 +439,10 @@ final class FlowBridgeCoordinator: ObservableObject {
     }
 
     private func processQueuedAudioIfNeeded() async {
-        // Never start a file transcription while the engine is busy with a
-        // live session (or another job): a concurrent CoreML decode on the
-        // same models is a crash, and it would clobber the .recording state,
-        // orphaning the Live Activity and the audio session.
-        switch state {
-        case .idle, .ready, .failed:
-            break
-        case .warming, .recording, .transcribing:
-            return
-        }
+        // Never start a file transcription while a live session runs: it
+        // would clobber the .recording state, orphaning the Live Activity
+        // and the audio session.
+        guard state.isSettled else { return }
 
         guard let url = QueuedAudioStore.latestQueuedAudioURL() else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -575,12 +458,14 @@ final class FlowBridgeCoordinator: ObservableObject {
             let duration = await AudioFileDurationReader.duration(of: url) ?? 0
             let recording = RecordedAudio(url: url, duration: duration)
             let record = try await transcriber.transcribe(recording: recording, source: .sharedAudio)
+            try? await historyStore?.add(record)
+            historyRevision += 1
             try transcriptStore?.save(record)
             try? QueuedAudioStore.clear(removeFile: true)
             lastTranscript = record
             UIPasteboard.general.string = record.text
             state = .ready
-            statusMessage = "Clipboard updated"
+            statusMessage = "Copiato"
         } catch {
             fail(error)
         }
@@ -590,7 +475,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         guard case .idle = state else { return }
         guard let directory = try? AudioSafetyBuffer.defaultDirectory() else { return }
 
-        // Cloud upload bodies orphaned by a kill mid-upload: a copy of a WAV
+        // Cloud upload bodies orphaned by a kill mid-upload: a copy of a recording
         // that is still here, so only disk space is at stake.
         AudioSafetyBuffer.removeStaleUploadBodies(in: directory)
         defer { refreshUnrecoveredDictations() }
@@ -620,18 +505,18 @@ final class FlowBridgeCoordinator: ObservableObject {
             }
 
             state = .transcribing
-            statusMessage = "Recovering interrupted dictation"
+            statusMessage = "Recupero una registrazione interrotta"
 
             if await transcribeRecovered(attempt, forgiveTransient: true) {
-                statusMessage = "Recovered interrupted dictation"
+                statusMessage = "Registrazione interrotta recuperata"
             } else {
                 state = .idle
-                statusMessage = "Interrupted dictation could not be recovered"
+                statusMessage = "Una registrazione interrotta non si è potuta trascrivere"
             }
         }
     }
 
-    /// Transcribes a safety-buffer WAV and, only once the transcript is
+    /// Transcribes a safety-buffer recording and, only once the transcript is
     /// safely stored, deletes it. On failure the file stays: it is still the
     /// user's dictation and the only copy of it. With `forgiveTransient`, a
     /// transient failure (no network for the cloud engine) gives the attempt
@@ -643,6 +528,8 @@ final class FlowBridgeCoordinator: ObservableObject {
         do {
             let audio = RecordedAudio(url: recording.url, duration: recording.duration)
             let record = try await transcriber.transcribe(recording: audio, source: .recovered)
+            try? await historyStore?.add(record)
+            historyRevision += 1
             try transcriptStore?.save(record)
             lastTranscript = record
             UIPasteboard.general.string = record.text
@@ -675,26 +562,22 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// transcription fails again.
     @discardableResult
     func retryUnrecoveredDictation(_ recording: AudioSafetyBuffer.PendingRecording) async -> Bool {
-        switch state {
-        case .idle, .ready, .failed:
-            break
-        case .warming, .recording, .transcribing:
+        guard state.isSettled else {
             statusMessage = FlowBridgeError.dictationBusy.errorDescription
             return false
         }
         defer { refreshUnrecoveredDictations() }
 
-        await refreshEngineIfNeeded()
         guard let reset = AudioSafetyBuffer.resetRecoveryAttempts(recording),
               let attempt = AudioSafetyBuffer.recordRecoveryAttempt(reset) else {
-            statusMessage = "The recording could not be opened"
+            statusMessage = "La registrazione non si apre"
             return false
         }
 
         state = .transcribing
-        statusMessage = "Transcribing saved dictation"
+        statusMessage = "Trascrivo la registrazione salvata"
         if await transcribeRecovered(attempt, forgiveTransient: false) {
-            statusMessage = "Saved dictation transcribed — clipboard updated"
+            statusMessage = "Registrazione trascritta e copiata"
             return true
         }
         // Back among the exhausted: the user retried by hand, so the
@@ -704,7 +587,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             parked = next
         }
         state = .idle
-        statusMessage = "The saved dictation could not be transcribed"
+        statusMessage = "La registrazione salvata non si è potuta trascrivere"
         return false
     }
 
@@ -719,25 +602,9 @@ final class FlowBridgeCoordinator: ObservableObject {
         switch state {
         case .recording:
             await stopRecordingAndTranscribe()
-        case .warming:
-            await abortWarmup()
-        case .idle, .ready, .failed, .transcribing:
+        case .idle, .starting, .ready, .failed, .transcribing:
             break
         }
-    }
-
-    private func handleMemoryWarning() async {
-        switch state {
-        case .recording:
-            // Under memory pressure the last thing to do is spin up the
-            // polisher LLM: finalize with the raw transcript and free memory.
-            await stopRecordingAndTranscribe(skipPolish: true)
-        case .warming:
-            await abortWarmup()
-        case .idle, .ready, .failed, .transcribing:
-            break
-        }
-        await transcriber.unload()
     }
 
     private func startElapsedTimer(from startDate: Date) {
@@ -746,6 +613,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             while !Task.isCancelled {
                 await MainActor.run {
                     self?.recordingElapsed = Date().timeIntervalSince(startDate)
+                    self?.microphoneLevel = self?.transcriber.microphoneLevel ?? 0
                 }
                 try? await Task.sleep(for: .milliseconds(250))
             }
@@ -760,10 +628,21 @@ final class FlowBridgeCoordinator: ObservableObject {
         }
     }
 
+    /// Negli appunti solo con l'app in primo piano: da sottofondo iOS li nega (PBErrorDomain 10) e
+    /// il vecchio contenuto resterebbe li', mentre l'isola direbbe «Copiato».
+    private static func copia(_ testo: String) -> Bool {
+        guard UIApplication.shared.applicationState == .active else { return false }
+        UIPasteboard.general.string = testo
+        return true
+    }
+
+    private static let log = Logger(subsystem: "com.marcomilanello.flowbridge", category: "dettatura")
+
     private func fail(_ error: Error) {
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         state = .failed(message)
         statusMessage = message
         HapticPlayer.failed()
+        Self.log.error("\(message, privacy: .public)")
     }
 }

@@ -3,164 +3,172 @@ import FlowBridgeShared
 import SwiftUI
 import WidgetKit
 
-/// The dictation session in the Dynamic Island and on the Lock Screen.
+/// La sessione nell'isola dinamica e nella schermata di blocco, nello stile della carta.
 ///
-/// One shape morphs through the phases (waveform → thinking dots → check):
-/// the compact view is waveform + self-updating timer (`Text(timerInterval:)`
-/// costs no update budget), the expanded view adds the streaming transcript
-/// preview and the Stop button (`StopDictationIntent` runs in the app
-/// process, where the audio session lives).
+/// Riunione col `sentiero`, dettatura con la `nuvoletta`; poi `cerchio` mentre trascrive,
+/// `spunta` quando e' pronta, `attenzione` se qualcosa va storto. Il tempo e' un
+/// `Text(timerInterval:)`, che scorre da solo senza consumare aggiornamenti. «Ferma» lancia
+/// `StopDictationIntent` nel processo dell'app, dove vive l'audio.
 struct DictationLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DictationActivityAttributes.self) { context in
-            LockScreenView(state: context.state)
+            SchermataBlocco(stato: context.state, riunione: context.attributes.isMeeting)
         } dynamicIsland: { context in
-            DynamicIsland {
+            let stato = context.state, riunione = context.attributes.isMeeting
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    PhaseSymbol(phase: context.state.phase)
-                        .font(.title2)
+                    Fase(stato: stato, riunione: riunione)
+                        .frame(width: 32, height: 32)
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    TimerText(state: context.state)
-                        .font(.title3.monospacedDigit())
-                        .padding(.trailing, 4)
+                    Tempo(stato: stato).font(.mono(Carta.Testo.m)).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    TranscriptPreview(state: context.state, lineLimit: 2)
+                    Anteprima(stato: stato, riunione: riunione, righe: 2)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ExpandedControls(state: context.state)
+                    Ferma(stato: stato, riunione: riunione)
                 }
             } compactLeading: {
-                PhaseSymbol(phase: context.state.phase)
+                Fase(stato: stato, riunione: riunione).frame(width: 20, height: 20)
             } compactTrailing: {
-                TimerText(state: context.state)
-                    .font(.caption.monospacedDigit())
-                    .frame(maxWidth: 44)
+                Tempo(stato: stato).font(.mono(Carta.Testo.etichetta)).frame(maxWidth: 48)
             } minimal: {
-                PhaseSymbol(phase: context.state.phase)
+                Fase(stato: stato, riunione: riunione).frame(width: 20, height: 20)
             }
+            .keylineTint(Carta.sabbia)
         }
-        // One implementation, four surfaces: the small family relays the
-        // activity to the Apple Watch Smart Stack and CarPlay for free.
+        // Una sola vista, quattro superfici: la famiglia piccola porta l'attivita' anche
+        // nella Smart Stack dell'Apple Watch e in CarPlay.
         .supplementalActivityFamilies([.small])
     }
 }
 
-private struct PhaseSymbol: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let phase: DictationActivityAttributes.ContentState.Phase
+/// L'isola e' sempre nera: li' i disegnini e il testo vanno in inchiostro chiaro.
+private let inchiostroIsola = Color(red: 0xF1 / 255, green: 0xEE / 255, blue: 0xE8 / 255)
+
+private struct Fase: View {
+    let stato: DictationActivityAttributes.ContentState
+    let riunione: Bool
+    var colore: Color = inchiostroIsola
 
     var body: some View {
-        symbol
-            .accessibilityLabel(accessibilityDescription)
+        // Fuori dall'app non ci sono animazioni d'apparizione: il disegnino arriva gia' completo.
+        DisegnoView(nome: nome, progresso: 1)
+            .foregroundStyle(stato.phase == .failed ? Carta.errore : colore)
+            .accessibilityRepresentation { Text(descrizione) }
     }
 
-    @ViewBuilder
-    private var symbol: some View {
-        switch phase {
-        case .recording:
-            Image(systemName: "waveform")
-                .symbolEffect(.variableColor.iterative, options: reduceMotion ? .nonRepeating : .repeating)
-                .foregroundStyle(.red)
-        case .transcribing:
-            Image(systemName: "ellipsis")
-                .symbolEffect(.variableColor.iterative, options: reduceMotion ? .nonRepeating : .repeating)
-                .foregroundStyle(.purple)
-        case .ready:
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        case .failed:
-            Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(.orange)
+    private var nome: String {
+        switch stato.phase {
+        case .recording: riunione ? "sentiero" : "nuvoletta"
+        case .transcribing: "cerchio"
+        case .ready: "spunta"
+        case .failed: "attenzione"
+        case .pronto: "nuvoletta"
         }
     }
 
-    private var accessibilityDescription: String {
-        switch phase {
-        case .recording: return "Recording"
-        case .transcribing: return "Transcribing"
-        case .ready: return "Transcript ready"
-        case .failed: return "Dictation failed"
+    private var descrizione: String {
+        switch stato.phase {
+        case .recording: riunione ? "Registro la riunione" : "Ascolto"
+        case .transcribing: "Trascrivo"
+        case .ready: "Pronta"
+        case .failed: "Non riuscita"
+        case .pronto: "Pronta per dettare"
         }
     }
 }
 
-private struct TimerText: View {
-    let state: DictationActivityAttributes.ContentState
+private struct Tempo: View {
+    let stato: DictationActivityAttributes.ContentState
 
     var body: some View {
-        if state.phase == .recording {
-            Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(FlowBridgeConstants.maxRecordingSeconds), countsDown: false)
+        if stato.phase == .recording {
+            let fine = stato.startedAt.addingTimeInterval(FlowBridgeConstants.maxRecordingSeconds)
+            Text(timerInterval: stato.startedAt...fine, countsDown: false).monospacedDigit()
+        } else if stato.phase == .pronto {
+            // Pronta non ha un tempo: un pallino discreto dice che il microfono e' acceso.
+            Circle().fill(inchiostroIsola.opacity(0.5)).frame(width: 6, height: 6)
         } else {
-            Text(state.startedAt, style: .relative)
-                .foregroundStyle(.secondary)
+            Text(stato.startedAt, style: .relative).opacity(0.7)
         }
     }
 }
 
-private struct TranscriptPreview: View {
-    let state: DictationActivityAttributes.ContentState
-    var lineLimit = 2
+private struct Anteprima: View {
+    let stato: DictationActivityAttributes.ContentState
+    var riunione = false
+    var righe = 2
 
     var body: some View {
-        Text(previewText)
-            .font(.callout)
-            .lineLimit(lineLimit)
+        Text(testo)
+            .font(.lettura(Carta.Testo.s))
+            .lineLimit(righe)
             .truncationMode(.head)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(state.transcriptPreview.isEmpty ? .secondary : .primary)
+            .opacity(stato.transcriptPreview.isEmpty ? 0.7 : 1)
     }
 
-    private var previewText: String {
-        if !state.transcriptPreview.isEmpty {
-            return state.transcriptPreview
-        }
-        switch state.phase {
-        case .recording: return "Listening…"
-        case .transcribing: return "Finishing up…"
-        case .ready: return "Transcript copied"
-        case .failed: return "Something went wrong"
+    private var testo: String {
+        if !stato.transcriptPreview.isEmpty { return stato.transcriptPreview }
+        switch stato.phase {
+        case .recording: return "Ascolto…"
+        case .transcribing: return "Trascrivo…"
+        case .ready: return riunione ? "Inviata al Mac per la trascrizione" : "Pronta"
+        case .failed: return "Non è andata: l'audio resta sul telefono"
+        case .pronto: return "Pronta: tieni premuto il tasto Azione o tocca la nuvoletta"
         }
     }
 }
 
-private struct ExpandedControls: View {
-    let state: DictationActivityAttributes.ContentState
+/// «Ferma»: l'unico rosso, come nell'app.
+private struct Ferma: View {
+    let stato: DictationActivityAttributes.ContentState
+    let riunione: Bool
 
     var body: some View {
-        if state.phase == .recording {
+        if stato.phase == .recording {
             Button(intent: StopDictationIntent()) {
-                Label("Stop", systemImage: "stop.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
+                Text("Ferma")
+                    .font(.titolo(Carta.Testo.base))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Carta.errore, in: Capsule())
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
+            .buttonStyle(.plain)
+        } else if stato.phase == .ready && !riunione {
+            // Il testo e' pronto: negli appunti se l'app era aperta, altrimenti lo inserisce la tastiera.
+            HStack(spacing: 6) {
+                DisegnoView(nome: "spunta", progresso: 1).frame(width: 16, height: 16)
+                Text("Pronta").font(.titolo(Carta.Testo.s))
+            }
+            .foregroundStyle(inchiostroIsola)
+            .frame(maxWidth: .infinity, minHeight: 32)
         }
     }
 }
 
-private struct LockScreenView: View {
-    let state: DictationActivityAttributes.ContentState
+private struct SchermataBlocco: View {
+    let stato: DictationActivityAttributes.ContentState
+    let riunione: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                PhaseSymbol(phase: state.phase)
-                Text("FlowBridge")
-                    .font(.headline)
+        VStack(alignment: .leading, spacing: Carta.Spazio.s3) {
+            HStack(spacing: Carta.Spazio.s3) {
+                Fase(stato: stato, riunione: riunione, colore: Carta.inchiostro)
+                    .frame(width: 28, height: 28)
+                Text(riunione ? "Riunione" : "Dettatura")
+                    .font(.titolo(Carta.Testo.base))
                 Spacer()
-                TimerText(state: state)
-                    .font(.subheadline.monospacedDigit())
+                Tempo(stato: stato).font(.mono(Carta.Testo.s))
             }
-            TranscriptPreview(state: state, lineLimit: 3)
-            if state.phase == .recording {
-                ExpandedControls(state: state)
-            }
+            Anteprima(stato: stato, riunione: riunione, righe: 3)
+            Ferma(stato: stato, riunione: riunione)
         }
-        .padding(14)
-        .activityBackgroundTint(nil)
+        .foregroundStyle(Carta.inchiostro)
+        .padding(Carta.Spazio.s4)
+        .activityBackgroundTint(Carta.carta)
     }
 }

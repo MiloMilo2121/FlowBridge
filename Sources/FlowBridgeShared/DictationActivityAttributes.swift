@@ -10,13 +10,16 @@ import ActivityKit
 /// Shared Live Activity contract between the app (which starts and updates
 /// the activity) and the widget extension (which renders it in the Dynamic
 /// Island and on the Lock Screen).
-public struct DictationActivityAttributes: ActivityAttributes {
-    public struct ContentState: Codable, Hashable {
-        public enum Phase: String, Codable, Hashable {
+public struct DictationActivityAttributes: ActivityAttributes, Sendable {
+    public struct ContentState: Codable, Hashable, Sendable {
+        public enum Phase: String, Codable, Hashable, Sendable {
             case recording
             case transcribing
             case ready
             case failed
+            /// Microfono pronto fra una dettatura e l'altra: l'isola resta, piccola, perche' senza
+            /// un'attivita' visibile iOS spegne l'audio di un'app in sottofondo.
+            case pronto
         }
 
         public var phase: Phase
@@ -33,9 +36,12 @@ public struct DictationActivityAttributes: ActivityAttributes {
     }
 
     public var sessionID: UUID
+    /// Riunione (il sentiero) o dettatura (la nuvoletta): non cambia durante la sessione.
+    public var isMeeting: Bool
 
-    public init(sessionID: UUID) {
+    public init(sessionID: UUID, isMeeting: Bool = false) {
         self.sessionID = sessionID
+        self.isMeeting = isMeeting
     }
 }
 #endif

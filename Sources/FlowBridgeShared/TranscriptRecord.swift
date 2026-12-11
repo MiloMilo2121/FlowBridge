@@ -2,7 +2,10 @@ import Foundation
 
 public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
     public enum Source: String, Codable, Sendable {
+        /// A dictation (Action Button, intents).
         case microphone
+        /// A meeting recorded in the app.
+        case meeting
         case sharedAudio
         /// Rebuilt from the crash-safe audio buffer after an interrupted
         /// live session (see `AudioSafetyBuffer`).
@@ -11,43 +14,34 @@ public struct TranscriptRecord: Codable, Equatable, Identifiable, Sendable {
 
     public let id: UUID
     public let text: String
-    /// Verbatim transcript before on-device polishing. Nil when the record
-    /// was never polished (raw and text are the same).
-    public let rawText: String?
     public let language: String
     public let createdAt: Date
     public let audioDuration: TimeInterval
     public let source: Source
+    /// Il titolo della call che arriva dal Mac; le riunioni del telefono non ne hanno.
+    public let title: String?
+    /// Lo sha256 dell'audio, per le riunioni trascritte dal Mac: due testi della stessa registrazione
+    /// (dopo «Ripassa») hanno la stessa impronta, e se ne mostra uno solo.
+    public let fingerprint: String?
 
     public init(
         id: UUID = UUID(),
         text: String,
-        rawText: String? = nil,
         language: String,
         createdAt: Date = Date(),
         audioDuration: TimeInterval,
-        source: Source
+        source: Source,
+        title: String? = nil,
+        fingerprint: String? = nil
     ) {
         self.id = id
         self.text = text
-        self.rawText = rawText
         self.language = language
         self.createdAt = createdAt
         self.audioDuration = audioDuration
         self.source = source
-    }
-
-    /// Same record with polished text applied and the verbatim original kept.
-    public func polished(_ polishedText: String) -> TranscriptRecord {
-        TranscriptRecord(
-            id: id,
-            text: polishedText,
-            rawText: rawText ?? text,
-            language: language,
-            createdAt: createdAt,
-            audioDuration: audioDuration,
-            source: source
-        )
+        self.title = title
+        self.fingerprint = fingerprint
     }
 }
 

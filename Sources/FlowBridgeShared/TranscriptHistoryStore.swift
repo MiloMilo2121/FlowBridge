@@ -53,6 +53,40 @@ public actor TranscriptHistoryStore {
         try save(entries)
     }
 
+    /// Aggiunge i record che mancano (per id) e toglie quelli cancellati altrove, in un solo
+    /// salvataggio. L'elenco resta dal piu' recente: col tetto pieno escono i piu' vecchi per data,
+    /// non gli ultimi arrivati da un altro dispositivo.
+    @discardableResult
+    public func merge(_ records: [TranscriptRecord], removing removed: Set<UUID> = []) throws -> Bool {
+        var entries = load()
+        let known = Set(entries.map(\.id))
+        let nuovi = records.filter { !known.contains($0.id) && !removed.contains($0.id) }
+        let prima = entries.count
+        entries.removeAll { removed.contains($0.id) }
+        guard !nuovi.isEmpty || entries.count != prima else { return false }
+        entries += nuovi.map { Entry(record: $0) }
+        entries.sort { $0.record.createdAt > $1.record.createdAt }
+        while entries.count > FlowBridgeConstants.historyCapacity,
+              let index = entries.lastIndex(where: { !$0.isPinned }) {
+            entries.remove(at: index)
+        }
+        try save(entries)
+        return true
+    }
+
+    /// Il testo corretto a mano prende il posto di quello arrivato, su questo dispositivo: stesso
+    /// id e stessa data. La voce dell'archivio non si riscrive.
+    public func aggiorna(testo: String, id: UUID) throws {
+        var entries = load()
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        let r = entries[i].record
+        entries[i] = Entry(record: TranscriptRecord(
+            id: r.id, text: testo, language: r.language, createdAt: r.createdAt,
+            audioDuration: r.audioDuration, source: r.source, title: r.title, fingerprint: r.fingerprint
+        ), isPinned: entries[i].isPinned)
+        try save(entries)
+    }
+
     public func all() -> [Entry] {
         load()
     }

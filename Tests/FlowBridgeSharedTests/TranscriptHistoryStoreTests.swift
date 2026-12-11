@@ -38,6 +38,20 @@ final class TranscriptHistoryStoreTests: XCTestCase {
         XCTAssertEqual(all.first?.record.text, "da tenere")
     }
 
+    /// Se la correzione cambia id, data o le altre riunioni, una riunione corretta sparisce o si sposta.
+    func testIlTestoCorrettoPrendeIlPostoDellOriginale() async throws {
+        let store = try makeStore()
+        let riunione = record(text: "Speaker A: parliamo di orbital")
+        try await store.add(riunione)
+        try await store.add(record(text: "un'altra"))
+
+        try await store.aggiorna(testo: "Speaker A: parliamo di Orbel", id: riunione.id)
+
+        let all = await store.all()
+        XCTAssertEqual(all.map(\.record.text), ["un'altra", "Speaker A: parliamo di Orbel"])
+        XCTAssertEqual(all.last?.record.createdAt, riunione.createdAt)
+    }
+
     func testAllPinnedStillKeepsNewestTake() async throws {
         let store = try makeStore()
         for index in 1...FlowBridgeConstants.historyCapacity {
@@ -68,6 +82,24 @@ final class TranscriptHistoryStoreTests: XCTestCase {
         XCTAssertEqual(all.count, FlowBridgeConstants.historyCapacity)
         XCTAssertTrue(all.contains { $0.record.text == "pinned-0" })
         XCTAssertFalse(all.contains { $0.record.text == "entry-1" })
+    }
+
+    /// Dal Mac arrivano le stesse voci a ogni giro: niente doppioni, e una lapide toglie la voce.
+    func testMergeNonDuplicaETogliLeCancellate() async throws {
+        let store = try makeStore()
+        let locale = record(text: "dal telefono")
+        try await store.add(locale)
+        let dalMac = TranscriptRecord(text: "dal Mac", language: "it", createdAt: Date(timeIntervalSinceNow: -60),
+                                      audioDuration: 1, source: .meeting)
+        let primo = try await store.merge([dalMac, locale])
+        let secondo = try await store.merge([dalMac])
+        XCTAssertTrue(primo)
+        XCTAssertFalse(secondo)
+        var testi = await store.all().map(\.record.text)
+        XCTAssertEqual(testi, ["dal telefono", "dal Mac"])
+        try await store.merge([], removing: [dalMac.id])
+        testi = await store.all().map(\.record.text)
+        XCTAssertEqual(testi, ["dal telefono"])
     }
 
     private func makeStore() throws -> TranscriptHistoryStore {

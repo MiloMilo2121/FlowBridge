@@ -2,19 +2,21 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Control Center / Lock Screen / Action Button control: one tap starts
-/// dictation through `StartDictationIntent` (background start with the Live
-/// Activity as the visible surface; foreground fallback otherwise).
+/// Il controllo del Centro di Controllo, della schermata di blocco e del tasto Azione:
+/// un tocco avvia la dettatura con `StartDictationIntent` (in sottofondo con la Live Activity
+/// come superficie visibile, altrimenti in primo piano).
 struct DictationControlWidget: ControlWidget {
     static let kind = "com.marcomilanello.flowbridge.control.dictate"
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
             ControlWidgetButton(action: StartDictationIntent()) {
-                Label("Dictate", systemImage: "waveform")
+                // I controlli accettano solo simboli: la nuvoletta e' un simbolo personalizzato
+                // ricavato da disegnini.svg (Assets.xcassets del target).
+                Label("Detta", image: "nuvoletta")
             }
         }
-        .displayName("FlowBridge Dictation")
-        .description("Start dictating with one tap.")
+        .displayName("Detta con FlowBridge")
+        .description("Avvia la dettatura con un tocco.")
     }
 }
