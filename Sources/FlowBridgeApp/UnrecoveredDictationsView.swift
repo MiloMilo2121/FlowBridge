@@ -1,9 +1,8 @@
 import FlowBridgeShared
 import SwiftUI
 
-/// Le registrazioni interrotte che il recupero automatico non e' riuscito a trascrivere.
-/// L'audio non si cancella mai alle spalle di chi registra: qui si ritrascrive, si esporta
-/// o si elimina a mano.
+/// Le registrazioni interrotte. Niente si trascrive da solo e l'audio non si cancella mai alle
+/// spalle di chi registra: qui si trascrive, si esporta o si elimina a mano.
 struct UnrecoveredDictationsView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
 

@@ -483,48 +483,23 @@ final class FlowBridgeCoordinator: ObservableObject {
         let pending = AudioSafetyBuffer.pendingRecordings(in: directory)
         guard !pending.isEmpty else { return }
 
-        for recording in pending {
-            // A file automatic recovery gave up on is left alone: it stays
-            // on disk for the user to retry or discard from Settings, but
-            // retrying it on every launch only burns battery and startup.
-            if recording.isExhausted {
-                continue
-            }
-
+        // Nothing leaves the phone on its own: an interrupted recording may be
+        // one the user did not want transcribed. It waits in Settings.
+        for recording in pending where !recording.isExhausted {
             guard recording.duration >= FlowBridgeConstants.safetyBufferMinimumRecoverySeconds else {
-                // Sub-second holds no speech: nothing worth recovering.
+                // Sub-second holds no speech: nothing worth keeping.
                 AudioSafetyBuffer.remove(recording)
                 continue
             }
-
-            // Count the attempt BEFORE making it: a recovery that kills the
-            // process (jetsam on a long decode) must still move the file
-            // towards being left alone, or it would crash every launch.
-            guard let attempt = AudioSafetyBuffer.recordRecoveryAttempt(recording) else {
-                continue
-            }
-
-            state = .transcribing
-            statusMessage = "Recupero una registrazione interrotta"
-
-            if await transcribeRecovered(attempt, forgiveTransient: true) {
-                statusMessage = "Registrazione interrotta recuperata"
-            } else {
-                state = .idle
-                statusMessage = "Una registrazione interrotta non si è potuta trascrivere"
-            }
+            AudioSafetyBuffer.park(recording)
+            statusMessage = "Una registrazione interrotta aspetta in Impostazioni"
         }
     }
 
     /// Transcribes a safety-buffer recording and, only once the transcript is
     /// safely stored, deletes it. On failure the file stays: it is still the
-    /// user's dictation and the only copy of it. With `forgiveTransient`, a
-    /// transient failure (no network for the cloud engine) gives the attempt
-    /// back, because the audio was never the problem.
-    private func transcribeRecovered(
-        _ recording: AudioSafetyBuffer.PendingRecording,
-        forgiveTransient: Bool
-    ) async -> Bool {
+    /// user's dictation and the only copy of it.
+    private func transcribeRecovered(_ recording: AudioSafetyBuffer.PendingRecording) async -> Bool {
         do {
             let audio = RecordedAudio(url: recording.url, duration: recording.duration)
             let record = try await transcriber.transcribe(recording: audio, source: .recovered)
@@ -538,16 +513,13 @@ final class FlowBridgeCoordinator: ObservableObject {
             AudioSafetyBuffer.remove(recording)
             return true
         } catch {
-            if forgiveTransient, error is URLError {
-                AudioSafetyBuffer.withdrawRecoveryAttempt(recording)
-            }
             return false
         }
     }
 
     // MARK: - Unrecovered dictations (Settings)
 
-    /// Re-reads the recordings automatic recovery gave up on.
+    /// Re-reads the interrupted recordings waiting for the user.
     func refreshUnrecoveredDictations() {
         guard let directory = try? AudioSafetyBuffer.defaultDirectory() else {
             unrecoveredDictations = []
@@ -576,16 +548,13 @@ final class FlowBridgeCoordinator: ObservableObject {
 
         state = .transcribing
         statusMessage = "Trascrivo la registrazione salvata"
-        if await transcribeRecovered(attempt, forgiveTransient: false) {
+        if await transcribeRecovered(attempt) {
             statusMessage = "Registrazione trascritta e copiata"
             return true
         }
         // Back among the exhausted: the user retried by hand, so the
         // launch loop should not pick it up again on its own.
-        var parked = attempt
-        while !parked.isExhausted, let next = AudioSafetyBuffer.recordRecoveryAttempt(parked) {
-            parked = next
-        }
+        AudioSafetyBuffer.park(attempt)
         state = .idle
         statusMessage = "La registrazione salvata non si è potuta trascrivere"
         return false

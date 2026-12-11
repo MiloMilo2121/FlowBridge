@@ -6,7 +6,7 @@ import Foundation
 /// Records into the crash-safe AAC file (`AudioSafetyBuffer`) and transcribes
 /// in the cloud. A meeting is uploaded on stop to ElevenLabs Scribe; a
 /// dictation is also streamed live to AssemblyAI (EU), so the text is ready
-/// at release. On any failure the file stays and the next launch retries it.
+/// at release. On any failure the file stays and waits in Settings.
 actor CloudEngine {
     private static let log = Logger(subsystem: "com.marcomilanello.flowbridge", category: "audio")
     enum Mode: Sendable {
@@ -200,8 +200,8 @@ actor CloudEngine {
             )
         } catch {
             // Upload failed (offline, key revoked, provider down): the file
-            // stays in the safety folder, so the next launch recovers and
-            // re-transcribes this dictation. Nothing is lost.
+            // stays in the safety folder and waits in Settings for the user to
+            // transcribe or discard it. Nothing is lost.
             liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "invio non riuscito, la registrazione resta sul telefono")
             throw FlowBridgeError.transcriptionFailed(error.localizedDescription)
         }
