@@ -3,6 +3,7 @@ import UIKit
 
 private let finestraDoppioSpazio: TimeInterval = 0.5
 private let durataAiuto: Duration = .seconds(2)
+private let durataProva: Duration = .seconds(20)
 private let durataImparato: Duration = .seconds(4)
 /// L'ultima sessione in cui una tastiera ha gia' scritto. iOS ricrea la tastiera ogni volta che
 /// ricompare: senza questo ricordo condiviso, tornando a FlowBridge la dettatura rientrava una seconda volta.
@@ -31,6 +32,7 @@ final class KeyboardViewController: UIInputViewController {
     private var ultimoSpazio = Date.distantPast
     private var aiuto: Task<Void, Never>?
     private var osservazione: Task<Void, Never>?
+    private var prova: ProvaMicrofono?
     private var erroreDettatura: String?
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
@@ -210,6 +212,12 @@ final class KeyboardViewController: UIInputViewController {
     /// indietro con «◀» in alto a sinistra.
     private func detta() {
         guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
+        if (try? SharedContainer.userDefaults())?.bool(forKey: FlowBridgeConstants.provaMicrofonoKey) == true {
+            prova = ProvaMicrofono(in: view) { [weak self] passo in
+                self?.mostraMessaggioBreve("Prova: \(passo)", per: durataProva)
+            }
+            return
+        }
         guard let comandi = try? PendingCommandStore(), (try? comandi.write(.toggleRecording)) != nil
         else { return }
         Task { @MainActor [weak self] in

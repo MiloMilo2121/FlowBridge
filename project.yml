@@ -82,6 +82,7 @@ targets:
       path: Configuration/FlowBridgeKeyboard-Info.plist
       properties:
         CFBundleDisplayName: FlowBridge Keyboard
+        NSMicrophoneUsageDescription: FlowBridge registra solo quando avvii una dettatura.
         UIAppFonts: [Archivo.ttf, DMMono-Medium.ttf]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
