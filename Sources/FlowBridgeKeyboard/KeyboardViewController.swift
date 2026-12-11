@@ -19,7 +19,6 @@ private let testoAscolto = "Ti ascolto…"
 /// Come `OsservaCampo` sul Mac: dopo una dettatura si rilegge il campo ogni 3 s per due minuti.
 private let osservaOgni: Duration = .seconds(3)
 private let osservaLetture = 40
-private let osservaPerSecondi: TimeInterval = 120
 
 /// La vista radice: con `UIInputViewAudioFeedback` i tasti fanno il click di sistema.
 private final class Fondo: UIInputView, UIInputViewAudioFeedback {
@@ -313,12 +312,6 @@ final class KeyboardViewController: UIInputViewController {
             case .ignora:
                 lastSequence = snapshot.sequence
                 return
-            case .completa:
-                // iOS ricrea la tastiera quando ricompare: la correzione si guarda lo stesso.
-                if Date().timeIntervalSince(snapshot.updatedAt) < osservaPerSecondi {
-                    osservaCorrezioni(inserito: snapshot.text)
-                }
-                fallthrough
             case .chiusa:
                 liveInsertAborted = true
                 completedSessionID = snapshot.sessionID

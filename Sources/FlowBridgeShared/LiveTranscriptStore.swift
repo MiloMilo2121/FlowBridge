@@ -43,11 +43,10 @@ public struct LiveTranscriptSnapshot: Codable, Equatable, Sendable {
 public enum PrimaVista: Equatable {
     /// Scrive nel campo, partendo dal testo che c'e' gia' («» se non c'e' niente).
     case scrivi(da: String)
-    /// Nel campo c'e' gia' il testo finale: resta solo da guardare le correzioni.
-    case completa
     /// Parole rimaste da una dettatura caduta: questa istantanea si salta, le prossime valgono.
     case ignora
-    /// Una dettatura finita da tempo: il campo non si tocca.
+    /// Una dettatura gia' scritta per intero, o finita da tempo: il campo non si tocca e non si
+    /// osserva, perche' la tastiera ricreata puo' essere in un altro campo.
     case chiusa
 }
 
@@ -62,7 +61,7 @@ extension LiveTranscriptSnapshot {
     public func primaVista(scritto: String?, adesso: Date = Date()) -> PrimaVista {
         let eta = adesso.timeIntervalSince(updatedAt)
         if let scritto {
-            if isFinal, scritto == text { return .completa }
+            if isFinal, scritto == text { return .chiusa }
             return isFinal && eta > Self.ripresaSecondi ? .chiusa : .scrivi(da: scritto)
         }
         if isFinal { return eta > Self.finaleRecenteSecondi ? .chiusa : .scrivi(da: "") }

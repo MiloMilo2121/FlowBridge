@@ -95,7 +95,7 @@ final class LiveTranscriptSnapshotTests: XCTestCase {
         XCTAssertEqual(istantanea("Ciao a tutti.", finale: true, etaSecondi: 60).primaVista(scritto: "ciao a", adesso: adesso),
                        .scrivi(da: "ciao a"))
         XCTAssertEqual(istantanea("Ciao a tutti.", finale: true, etaSecondi: 60).primaVista(scritto: "Ciao a tutti.", adesso: adesso),
-                       .completa)
+                       .chiusa, "senza: la tastiera ricreata in un'altra chat impara correzioni false")
         XCTAssertEqual(istantanea("Ciao a tutti.", finale: true, etaSecondi: 600).primaVista(scritto: "ciao a", adesso: adesso),
                        .chiusa)
     }
