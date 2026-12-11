@@ -1,8 +1,8 @@
 import Foundation
 
 /// Il contesto libero che il motore della dettatura legge oltre ai 100 termini: le riunioni
-/// di oggi e le parole del vocabolario rimaste fuori. Provato l'11/12 su una sessione vera:
-/// un nome scritto qui viene trascritto giusto quanto un termine.
+/// di oggi e le parole del vocabolario rimaste fuori. Su una sessione vera un nome scritto qui
+/// viene trascritto giusto quanto un termine.
 public enum Contesto {
     /// Oltre 1750 caratteri il server rifiuta la sessione (errore 3006): si resta sotto.
     public static let maxCaratteri = 1_700

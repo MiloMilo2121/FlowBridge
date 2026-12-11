@@ -53,7 +53,8 @@ enum Calendario {
 
     /// Titolo e persone delle riunioni da un'ora fa a domani: la dettatura li manda al motore
     /// insieme all'audio, per scrivere giusti i nomi. Mai indirizzi di posta.
-    // scorciatoia: si rifa' quando l'app si apre; una riunione aggiunta dopo entra alla prossima apertura.
+    // scorciatoia: si rifa' quando l'app si apre e dopo ogni dettatura; una riunione aggiunta
+    // nel frattempo entra dalla dettatura successiva.
     static func aggiornaContesto() {
         guard autorizzato, UserDefaults.standard.bool(forKey: contestoAttivoKey) else {
             return UserDefaults.standard.removeObject(forKey: contestoKey)

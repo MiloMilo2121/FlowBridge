@@ -3,8 +3,8 @@ import Foundation
 
 /// Una dettatura con AssemblyAI in streaming, host UE: l'audio parte mentre si
 /// parla, al rilascio si chiude la sessione e si prende il testo.
-/// Copia di `DettaturaCloud/Streaming.swift` di FlowBridge per Mac (senza la
-/// lettura del file dei segreti): se cambia la', si ricopia qui.
+/// Nata come copia di `DettaturaCloud/Streaming.swift` di FlowBridge per Mac; qui ha in piu'
+/// il testo mentre si parla e il contesto, che la' non ci sono.
 // scorciatoia: la chiave sta nel Keychain del telefono; con lo stack AWS diventa
 // un gettone temporaneo chiesto al server, come vuole decision-37.
 ///
@@ -33,10 +33,9 @@ public final class Streaming: @unchecked Sendable {
     static let secondiSenzaTurniChiusi = 55.0
 
     public enum Errore: Error, CustomStringConvertible, Equatable {
-        case formato, rete(String), server(String), scaduto, annullata
+        case rete(String), server(String), scaduto, annullata
         public var description: String {
             switch self {
-            case .formato: "audio non in PCM 16 kHz mono"
             case .rete(let m): "rete: \(m)"
             case .server(let m): "AssemblyAI: \(m)"
             case .scaduto: "AssemblyAI non ha risposto in tempo"
@@ -83,12 +82,6 @@ public final class Streaming: @unchecked Sendable {
         }) else { return }
         t.resume()
         ricevi(t)
-    }
-
-    /// Un blocco del microfono, nel formato dei motori Apple.
-    public func accoda(_ b: AVAudioPCMBuffer) {
-        guard let dati = Self.pcm16(b) else { finisci(.failure(.formato)); return }
-        accoda(pcm: dati)
     }
 
     /// Byte PCM 16 bit, 16 kHz, mono.
@@ -159,12 +152,6 @@ public final class Streaming: @unchecked Sendable {
             }
         }
     }
-
-    /// Vero se c'e' una connessione viva (per le prove: dopo la fine non deve essercene).
-    public var aperta: Bool { serrata.withLock { compito != nil && esito == nil } }
-
-    /// Un messaggio del server come se fosse arrivato: per le prove, senza rete.
-    public func ricevuto(_ testo: String) { gestisci(Evento.leggi(testo)) }
 
     private func gestisci(_ e: Evento) {
         switch e {
