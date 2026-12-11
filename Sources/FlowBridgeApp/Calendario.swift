@@ -17,6 +17,11 @@ enum Calendario {
                                      "teams.live.com", "webex.com"]
     private static let store = EKEventStore()
 
+    static let contestoAttivoKey = "calendarioPerDettatura"
+    nonisolated static let contestoKey = "calendarioContesto"
+    private static let maxRiunioniContesto = 12
+    private static let contestoDaPrima: TimeInterval = 60 * 60
+
     static var autorizzato: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
 
     static var avvisoAttivo: Bool {
@@ -44,6 +49,28 @@ enum Calendario {
             .filter { !$0.isAllDay && $0.status != .canceled && $0.endDate > ora && !online($0) }
             .filter { $0.startDate > ora.addingTimeInterval(-tolleranzaInizio) }
             .sorted { $0.startDate < $1.startDate }
+    }
+
+    /// Titolo e persone delle riunioni da un'ora fa a domani: la dettatura li manda al motore
+    /// insieme all'audio, per scrivere giusti i nomi. Mai indirizzi di posta.
+    // scorciatoia: si rifa' quando l'app si apre; una riunione aggiunta dopo entra alla prossima apertura.
+    static func aggiornaContesto() {
+        guard autorizzato, UserDefaults.standard.bool(forKey: contestoAttivoKey) else {
+            return UserDefaults.standard.removeObject(forKey: contestoKey)
+        }
+        let ora = Date()
+        let cerca = store.predicateForEvents(withStart: ora.addingTimeInterval(-contestoDaPrima),
+                                             end: ora.addingTimeInterval(orizzonte), calendars: nil)
+        let righe = store.events(matching: cerca)
+            .filter { !$0.isAllDay && $0.status != .canceled }
+            .sorted { $0.startDate < $1.startDate }
+            .prefix(maxRiunioniContesto)
+            .map { evento -> String in
+                let nomi = (evento.attendees ?? []).filter { !$0.isCurrentUser }
+                    .compactMap(\.name).filter { !$0.contains("@") }
+                return (evento.title ?? "") + (nomi.isEmpty ? "" : " con " + nomi.joined(separator: ", "))
+            }
+        UserDefaults.standard.set(Array(righe), forKey: contestoKey)
     }
 
     private static func online(_ evento: EKEvent) -> Bool {

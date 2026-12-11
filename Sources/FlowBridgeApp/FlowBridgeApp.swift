@@ -20,7 +20,10 @@ struct FlowBridgeApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     Task { await coordinator.handleScenePhase(phase) }
-                    if phase == .active { Task { await Calendario.programmaAvvisi() } }
+                    if phase == .active {
+                        Calendario.aggiornaContesto()
+                        Task { await Calendario.programmaAvvisi() }
+                    }
                 }
                 .sheet(isPresented: $showOnboarding) {
                     OnboardingView {

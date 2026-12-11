@@ -58,9 +58,15 @@ public final class Streaming: @unchecked Sendable {
     private var finali: [Int: String] = [:]
     private var esito: Result<String, Errore>?
     private var attesa: CheckedContinuation<Result<String, Errore>, Never>?
+    private var parziali = 0
+    /// Il testo mentre si parla, da impostare prima di `apri()`: ogni chiamata porta tutto il
+    /// testo fin li' e il suo numero d'ordine. Arriva col lucchetto tenuto, cosi' dopo il
+    /// rilascio o un errore non ne parte piu' nessuna.
+    public var alParziale: (@Sendable (_ testo: String, _ numero: Int) -> Void)?
 
-    public init(chiave: String, termini: [String]) {
-        var r = URLRequest(url: Self.indirizzo(termini: Self.termini(termini)))
+    /// - Parameter contesto: testo libero oltre i termini, al piu' `Contesto.maxCaratteri`.
+    public init(chiave: String, termini: [String], contesto: String = "") {
+        var r = URLRequest(url: Self.indirizzo(termini: Self.termini(termini), contesto: contesto))
         r.setValue(chiave, forHTTPHeaderField: "Authorization")
         richiesta = r
     }
@@ -170,10 +176,14 @@ public final class Streaming: @unchecked Sendable {
                 for m in arretrati { manda(m) }
             }
         case .turno(let ordine, let testo, let finale):
-            guard finale else { break }
             let basta = serrata.withLock { () -> String? in
-                finali[ordine] = testo
-                return Self.bastaIlFinale(chiusa: chiusa, byteInviati: byteInviati) ? Self.unisci(finali) : nil
+                if finale { finali[ordine] = testo }
+                if !chiusa, esito == nil, let alParziale {
+                    // Un parziale sostituisce il precedente dello stesso turno; i turni chiusi restano.
+                    parziali += 1
+                    alParziale(Self.unisci(finali.merging([ordine: testo]) { _, nuovo in nuovo }), parziali)
+                }
+                return finale && Self.bastaIlFinale(chiusa: chiusa, byteInviati: byteInviati) ? Self.unisci(finali) : nil
             }
             if let basta { finisci(.success(basta)) }
         case .fine:
@@ -201,7 +211,7 @@ public final class Streaming: @unchecked Sendable {
 
     // MARK: - La logica pura, provata da ProveMotore
 
-    public static func indirizzo(termini: [String]) -> URL {
+    public static func indirizzo(termini: [String], contesto: String = "") -> URL {
         var c = URLComponents()
         c.scheme = "wss"
         c.host = host
@@ -216,6 +226,7 @@ public final class Streaming: @unchecked Sendable {
             URLQueryItem(name: "language_codes", value: json(["it", "en"])),
             URLQueryItem(name: "inactivity_timeout", value: String(secondiInattivita)),
         ] + (termini.isEmpty ? [] : [URLQueryItem(name: "keyterms_prompt", value: json(termini))])
+          + (contesto.isEmpty ? [] : [URLQueryItem(name: "prompt", value: contesto)])
         // `URLComponents` lascia il «+», che nella query molti server leggono come spazio.
         c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return c.url!

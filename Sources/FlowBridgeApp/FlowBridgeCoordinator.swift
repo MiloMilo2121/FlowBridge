@@ -51,6 +51,10 @@ final class FlowBridgeCoordinator: ObservableObject {
     private var liveSnapshotObserver: DarwinNotificationObserver?
     private var lastActivityPreview = ""
     private var lastActivityPushAt = Date.distantPast
+    /// Per misurare: dal tocco al microfono acceso, e dal rilascio al testo.
+    static let tempiKey = "ultimiTempi"
+    private var comandoCreato: Date?
+    private var microfonoInMs = 0
     /// Bumped whenever history changes, so lists reload.
     @Published private(set) var historyRevision = 0
     /// Le riunioni partite per la pipeline del Mac, finche' il testo non torna.
@@ -227,7 +231,9 @@ final class FlowBridgeCoordinator: ObservableObject {
 
         switch command {
         case .toggleRecording:
+            comandoCreato = pending.createdAt
             await toggleRecording()
+            comandoCreato = nil
         case .stopRecording:
             await stopIfRecording()
         case .transcribeQueuedAudio:
@@ -303,6 +309,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             } catch {
                 throw FlowBridgeError.recorderFailed(error.localizedDescription)
             }
+            microfonoInMs = Int(Date().timeIntervalSince(comandoCreato ?? startedAt) * 1000)
 
             state = .recording(startedAt: startedAt)
             statusMessage = nil
@@ -356,7 +363,11 @@ final class FlowBridgeCoordinator: ObservableObject {
                 return
             }
             var copiato = false
+            let rilascio = Date()
             let record = try await transcriber.stopLiveTranscription(duration: duration)
+            UserDefaults.standard.set(
+                "microfono in \(microfonoInMs) ms, testo in \(Int(Date().timeIntervalSince(rilascio) * 1000)) ms",
+                forKey: Self.tempiKey)
             try? await historyStore?.add(record)
             if record.source == .meeting {
                 statusMessage = "Riunione trascritta"

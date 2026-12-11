@@ -5,6 +5,8 @@ import SwiftUI
 // scorciatoia: le chiavi stanno sul telefono finche' non c'e' il server con i gettoni (decision-37).
 struct SettingsView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
+    @AppStorage(CloudEngine.testoMentreParliKey) private var testoMentreParli = true
+    @AppStorage(FlowBridgeCoordinator.tempiKey) private var tempi = ""
 
     var body: some View {
         ScrollView {
@@ -23,6 +25,15 @@ struct SettingsView: View {
                     }
                 }
                 GruppoCalendario()
+                gruppo("Dettatura") {
+                    Toggle(isOn: $testoMentreParli) {
+                        Text("Scrivi mentre parlo").font(.lettura(Carta.Testo.base)).foregroundStyle(Carta.inchiostro)
+                    }
+                    .tint(Carta.accento)
+                    .frame(minHeight: 44)
+                    Text("Le parole compaiono nel campo mentre le dici. Spento, il testo arriva tutto alla fine.")
+                        .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                }
                 gruppo("Tastiera") {
                     Text("Impostazioni → Generali → Tastiera → Tastiere → Aggiungi → FlowBridge, poi consenti l'accesso completo.")
                         .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.testo)
@@ -33,6 +44,9 @@ struct SettingsView: View {
                 }
                 gruppo("Informazioni") {
                     Text("FlowBridge \(Self.versione)").font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                    if !tempi.isEmpty {
+                        Text("Ultima dettatura: \(tempi)").font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                    }
                 }
                 // Le chiavi stanno in fondo: si incollano una volta e non si guardano piu'.
                 VStack(alignment: .leading, spacing: Carta.Spazio.s4) {
@@ -75,6 +89,7 @@ private func gruppo<Contenuto: View>(_ titolo: String, @ViewBuilder _ contenuto:
 private struct GruppoCalendario: View {
     @State private var attivo = Calendario.avvisoAttivo
     @State private var autorizzato = Calendario.autorizzato
+    @AppStorage(Calendario.contestoAttivoKey) private var nomi = false
 
     var body: some View {
         gruppo("Calendario") {
@@ -90,6 +105,15 @@ private struct GruppoCalendario: View {
                     Task { await Calendario.programmaAvvisi() }
                 }
                 Text("Le riunioni con un link di videochiamata le registra il Mac.")
+                    .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                Toggle(isOn: $nomi) {
+                    Text("Usa le riunioni di oggi per scrivere bene i nomi").font(.lettura(Carta.Testo.base))
+                        .foregroundStyle(Carta.inchiostro)
+                }
+                .tint(Carta.accento)
+                .frame(minHeight: 44)
+                .onChange(of: nomi) { Calendario.aggiornaContesto() }
+                Text("Titoli e nomi dei partecipanti vanno al motore della dettatura insieme all'audio. Mai gli indirizzi di posta.")
                     .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
             } else {
                 Text("Per vedere la prossima riunione e farti chiedere se registrarla.")

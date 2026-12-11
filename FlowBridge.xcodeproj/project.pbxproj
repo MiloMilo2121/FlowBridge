@@ -76,6 +76,7 @@
 		BCABA4B3C0EED74B8E1B0806 /* SharedContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A094609470340B331D09D78 /* SharedContainer.swift */; };
 		BD9AD1178F3B6F47A9EAA812 /* FlowBridgeError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4096FE560985EB14367364 /* FlowBridgeError.swift */; };
 		C3E950826C53F75339AE0DF8 /* FlowBridgeJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = 734D80C86D7A5ED5DD9A6F8F /* FlowBridgeJSON.swift */; };
+		C4BC239415ECB947594B2EFD /* Contesto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 479947A83A9B394DC24654B1 /* Contesto.swift */; };
 		C5C61CCF5ED78AA83507179B /* grana.png in Resources */ = {isa = PBXBuildFile; fileRef = FE35083CB5A676A647052035 /* grana.png */; };
 		CAA70CD3D9D85281B59B58D9 /* DictationIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C88713ACFE8BA339690319 /* DictationIntents.swift */; };
 		CD2D4B9FEE7752AB9D0DE2EF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD6075A9DD9A8E21AD88055 /* SettingsView.swift */; };
@@ -187,6 +188,7 @@
 		33426EFBE9D3EE966D18C8C3 /* Archivio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Archivio.swift; sourceTree = "<group>"; };
 		399A0AEAA06EC3C5FC0410F2 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		403D15F4BD1691B3B264D76A /* VoceDiario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoceDiario.swift; sourceTree = "<group>"; };
+		479947A83A9B394DC24654B1 /* Contesto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Contesto.swift; sourceTree = "<group>"; };
 		4AC1F7A2821AC69AFEBECAE7 /* DictationActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationActivityAttributes.swift; sourceTree = "<group>"; };
 		4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		52A6DA53B3AED992504F7365 /* Calendario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Calendario.swift; sourceTree = "<group>"; };
@@ -360,6 +362,7 @@
 				C4462E4B94F0109DF4A1D7D6 /* ADTS.swift */,
 				D9FCB7173B4C2474162C05C6 /* AudioSafetyBuffer.swift */,
 				9E93D38133852AE64AA05E20 /* CodaCorrezioni.swift */,
+				479947A83A9B394DC24654B1 /* Contesto.swift */,
 				9B52FE05A02B1017887CA5BE /* Correzioni.swift */,
 				C92AC93BA661C8358A14C9E6 /* DarwinNotifier.swift */,
 				4AC1F7A2821AC69AFEBECAE7 /* DictationActivityAttributes.swift */,
@@ -631,6 +634,7 @@
 				B248689A7E42D062CF4ACE28 /* ADTS.swift in Sources */,
 				A4A02AACCB81EE23CC7B56E5 /* AudioSafetyBuffer.swift in Sources */,
 				8EDDDF58CBC5A35E1BAE919F /* CodaCorrezioni.swift in Sources */,
+				C4BC239415ECB947594B2EFD /* Contesto.swift in Sources */,
 				A31A03C4980671B2AC0FF4F8 /* Correzioni.swift in Sources */,
 				0E4B77221AD7F3E263122A21 /* DarwinNotifier.swift in Sources */,
 				F50A90548C5BCCBE4E7D2B98 /* DictationActivityAttributes.swift in Sources */,
