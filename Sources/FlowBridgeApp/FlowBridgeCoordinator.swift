@@ -368,6 +368,8 @@ final class FlowBridgeCoordinator: ObservableObject {
             UserDefaults.standard.set(
                 "microfono in \(microfonoInMs) ms, testo in \(Int(Date().timeIntervalSince(rilascio) * 1000)) ms",
                 forKey: Self.tempiKey)
+            // Fuori dalla partenza: chi detta solo dal tasto Azione non apre mai l'app.
+            Calendario.aggiornaContesto()
             try? await historyStore?.add(record)
             if record.source == .meeting {
                 statusMessage = "Riunione trascritta"

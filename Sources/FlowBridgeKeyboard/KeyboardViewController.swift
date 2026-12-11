@@ -7,8 +7,9 @@ private let durataImparato: Duration = .seconds(4)
 /// L'ultima sessione in cui una tastiera ha gia' scritto. iOS ricrea la tastiera ogni volta che
 /// ricompare: senza questo ricordo condiviso, tornando a FlowBridge la dettatura rientrava una seconda volta.
 private let sessioneToccataKey = "tastieraSessioneToccata"
+private let testoScrittoKey = "tastieraTestoScritto"
+private let testoNonScritto = "Il testo completo è in FlowBridge"
 /// Una dettatura finita da piu' di cosi' non si inserisce: e' di un altro momento, non di questo campo.
-private let finaleRecenteSecondi: TimeInterval = 30
 /// L'app viva (microfono pronto) prende il comando in pochi millisecondi: oltre, va aperta.
 private let attesaApp: Duration = .milliseconds(500)
 private let testoAiuto = "Tieni premuto il tasto Azione per dettare"
@@ -298,21 +299,29 @@ final class KeyboardViewController: UIInputViewController {
         guard !(snapshot.isFinal && completedSessionID == snapshot.sessionID) else { return }
 
         if snapshot.sessionID != lastSessionID {
+            // La dettatura di prima non si osserva piu': nel campo ora entrano parole nuove.
+            osservazione?.cancel()
             lastInsertedText = ""
             lastSequence = 0
             completedSessionID = nil
             liveInsertAborted = false
             lastSessionID = snapshot.sessionID
-            let eta = Date().timeIntervalSince(snapshot.updatedAt)
-            let scritta = Self.sessioneToccata == snapshot.sessionID
-            if scritta || (snapshot.isFinal && eta > finaleRecenteSecondi) {
-                // Un'altra istanza di questa tastiera l'ha gia' scritta: il campo non si tocca piu'.
-                liveInsertAborted = true
-                completedSessionID = snapshot.sessionID
+            let scritto = Self.scritto.flatMap { $0.sessione == snapshot.sessionID ? $0.testo : nil }
+            switch snapshot.primaVista(scritto: scritto) {
+            case .scrivi(let da):
+                lastInsertedText = da
+            case .ignora:
+                lastSequence = snapshot.sequence
+                return
+            case .completa:
                 // iOS ricrea la tastiera quando ricompare: la correzione si guarda lo stesso.
-                if scritta, snapshot.isFinal, eta < osservaPerSecondi {
+                if Date().timeIntervalSince(snapshot.updatedAt) < osservaPerSecondi {
                     osservaCorrezioni(inserito: snapshot.text)
                 }
+                fallthrough
+            case .chiusa:
+                liveInsertAborted = true
+                completedSessionID = snapshot.sessionID
                 return
             }
         }
@@ -340,6 +349,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !liveInsertAborted else {
             if snapshot.isFinal {
                 completedSessionID = snapshot.sessionID
+                mostraMessaggioBreve(testoNonScritto)
             }
             return
         }
@@ -364,6 +374,7 @@ final class KeyboardViewController: UIInputViewController {
             liveInsertAborted = true
             if snapshot.isFinal {
                 completedSessionID = snapshot.sessionID
+                mostraMessaggioBreve(testoNonScritto)
             }
             return
         }
@@ -373,13 +384,22 @@ final class KeyboardViewController: UIInputViewController {
 
     /// L'unico punto in cui il testo dettato entra nel campo: a pezzi mentre arriva, e per
     /// l'ultima volta con `isFinal`. Il controllo delle correzioni si aggancia qui.
-    private static var sessioneToccata: UUID? {
-        get { (try? SharedContainer.userDefaults())?.string(forKey: sessioneToccataKey).flatMap(UUID.init) }
-        set { (try? SharedContainer.userDefaults())?.set(newValue?.uuidString, forKey: sessioneToccataKey) }
+    /// Cosa c'e' nel campo per una sessione: lo legge l'istanza che iOS crea quando la tastiera ricompare.
+    private static var scritto: (sessione: UUID, testo: String)? {
+        get {
+            guard let d = try? SharedContainer.userDefaults(),
+                  let sessione = d.string(forKey: sessioneToccataKey).flatMap(UUID.init) else { return nil }
+            return (sessione, d.string(forKey: testoScrittoKey) ?? "")
+        }
+        set {
+            let d = try? SharedContainer.userDefaults()
+            d?.set(newValue?.sessione.uuidString, forKey: sessioneToccataKey)
+            d?.set(newValue?.testo, forKey: testoScrittoKey)
+        }
     }
 
     private func insertDictatedText(_ text: String, isFinal: Bool, sessionID: UUID) {
-        if Self.sessioneToccata != sessionID { Self.sessioneToccata = sessionID }
+        Self.scritto = (sessionID, text)
         applyIncrementalDiff(from: lastInsertedText, to: text)
         lastInsertedText = text
         if isFinal {
