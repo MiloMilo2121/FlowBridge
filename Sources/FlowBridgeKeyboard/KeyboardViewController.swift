@@ -406,7 +406,7 @@ final class KeyboardViewController: UIInputViewController {
                 // La voce del diario della dettatura: e' l'ultima trascrizione salvata, se e' questa.
                 let ultima = TranscriptStore.latest()
                 let dettatura = ultima?.text == inserito ? ultima?.id : nil
-                try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, dettatura: dettatura ?? UUID()))
+                try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, call: "dettatura:\((dettatura ?? UUID()).uuidString)"))
                 salvate.insert(coppia)
                 proposta = Correzioni.Proposta(note: salvate)
                 self.mostraMessaggioBreve("✓ Imparato: \(coppia.da) → \(coppia.a)", per: durataImparato)

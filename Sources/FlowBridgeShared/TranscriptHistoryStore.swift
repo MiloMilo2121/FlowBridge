@@ -74,6 +74,19 @@ public actor TranscriptHistoryStore {
         return true
     }
 
+    /// Il testo corretto a mano prende il posto di quello arrivato, su questo dispositivo: stesso
+    /// id e stessa data. La voce dell'archivio non si riscrive.
+    public func aggiorna(testo: String, id: UUID) throws {
+        var entries = load()
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        let r = entries[i].record
+        entries[i] = Entry(record: TranscriptRecord(
+            id: r.id, text: testo, language: r.language, createdAt: r.createdAt,
+            audioDuration: r.audioDuration, source: r.source, title: r.title, fingerprint: r.fingerprint
+        ), isPinned: entries[i].isPinned)
+        try save(entries)
+    }
+
     public func all() -> [Entry] {
         load()
     }

@@ -53,15 +53,16 @@ public struct VoceDiario: Codable, Equatable, Sendable {
         motore = "cloud"
     }
 
-    /// Una parola corretta a mano dopo una dettatura: il Mac la scrive in memorie.jsonl.
-    public init(correzione: Correzioni.Coppia, dettatura: UUID, quando data: Date = Date()) {
+    /// Una parola corretta a mano: il Mac la scrive in memorie.jsonl. `call` dice dove e' stata
+    /// corretta: `dettatura:<uuid>` dopo una dettatura, `voce:<uuid>` nel testo di una riunione.
+    public init(correzione: Correzioni.Coppia, call: String, quando data: Date = Date()) {
         id = UUID()
         quando = Self.data.string(from: data)
         dispositivo = "iphone"
         tipo = "correzione"
         da = correzione.da
         a = correzione.a
-        call = "dettatura:\(dettatura.uuidString)"
+        self.call = call
     }
 
     public var eLapide: Bool { cancellataIl != nil }

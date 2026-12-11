@@ -51,6 +51,26 @@ public enum Voci {
         n < 26 ? String(UnicodeScalar(UInt8(65 + n))) : String(n + 1)
     }
 
+    /// Un turno da mostrare e correggere: `prefisso` e' «Speaker A: » com'e' nel testo, vuoto se
+    /// il paragrafo non ha voce.
+    public struct Turno: Equatable, Sendable {
+        public let prefisso: String
+        public let voce: String?
+        public var testo: String
+    }
+
+    /// I turni di un testo, e il ritorno al testo: `componi(turni(s)) == s`.
+    public static func turni(_ s: String) -> [Turno] {
+        s.components(separatedBy: separatore).map { paragrafo in
+            guard let t = turno(Substring(paragrafo)) else { return Turno(prefisso: "", voce: nil, testo: paragrafo) }
+            return Turno(prefisso: String(paragrafo.dropLast(t.testo.count)), voce: t.voce, testo: String(t.testo))
+        }
+    }
+
+    public static func componi(_ turni: [Turno]) -> String {
+        turni.map { $0.prefisso + $0.testo }.joined(separator: separatore)
+    }
+
     /// Un paragrafo diviso in voce e testo, per mostrarlo; nil se il paragrafo non ha voce.
     public static func turno(_ paragrafo: Substring) -> (voce: String, testo: Substring)? {
         guard paragrafo.hasPrefix(prefisso), let fine = paragrafo.range(of: ": ") else { return nil }

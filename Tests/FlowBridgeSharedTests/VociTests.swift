@@ -24,4 +24,13 @@ final class VociTests: XCTestCase {
         XCTAssertNil(Voci.testo([p("Senza", nil), p("voce", "speaker_1")]))
         XCTAssertNil(Voci.turno("Speaker di corridoio: no"))
     }
+
+    /// Se il ritorno al testo non e' identico, correggere una parola riscrive tutta la riunione.
+    func testITurniTornanoAlTestoIdentico() {
+        let testo = "Speaker A: Buongiorno a tutti.\n\nSpeaker B: Ciao: partiamo.\n\nUn paragrafo senza voce."
+        let turni = Voci.turni(testo)
+        XCTAssertEqual(turni.map(\.voce), ["Voce A", "Voce B", nil])
+        XCTAssertEqual(turni[1].testo, "Ciao: partiamo.")
+        XCTAssertEqual(Voci.componi(turni), testo)
+    }
 }

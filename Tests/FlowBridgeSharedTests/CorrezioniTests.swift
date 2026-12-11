@@ -12,7 +12,7 @@ final class CorrezioniTests: XCTestCase {
 
         let dettatura = UUID()
         let radice = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try CodaCorrezioni.accoda(VoceDiario(correzione: coppie[0], dettatura: dettatura), radice: radice)
+        try CodaCorrezioni.accoda(VoceDiario(correzione: coppie[0], call: "dettatura:\(dettatura.uuidString)"), radice: radice)
         let voce = try XCTUnwrap(CodaCorrezioni.inAttesa(radice: radice).first?.voce)
         XCTAssertEqual([voce.tipo, voce.da, voce.a], ["correzione", "ZETRIX", "Zentrix"])
         XCTAssertEqual(voce.call, "dettatura:\(dettatura.uuidString)")

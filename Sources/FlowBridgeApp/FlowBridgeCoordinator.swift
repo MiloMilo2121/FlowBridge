@@ -87,6 +87,17 @@ final class FlowBridgeCoordinator: ObservableObject {
         await sincronizzaArchivio()
     }
 
+    /// Il testo di una riunione corretto a mano resta su questo telefono; le parole cambiate vanno
+    /// al Mac come correzioni, e da li' nel vocabolario.
+    func correggi(_ id: UUID, testo: String, imparate: [Correzioni.Coppia]) async {
+        try? await historyStore?.aggiorna(testo: testo, id: id)
+        historyRevision += 1
+        for coppia in imparate {
+            try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, call: "voce:\(id.uuidString)"))
+        }
+        if !imparate.isEmpty { await sincronizzaArchivio() }
+    }
+
     /// Un giro con l'archivio condiviso. Chiede a iOS qualche secondo in piu' se l'app va in
     /// sottofondo a meta' caricamento.
     // scorciatoia: una riunione lunga che non finisce di salire in quei secondi riparte da capo alla

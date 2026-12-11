@@ -63,37 +63,89 @@ struct DettatureView: View {
     }
 }
 
-/// Una riunione: titolo, data e durata in mono, Copia e Condividi, il testo.
+/// Una riunione: titolo, data e durata in mono, Copia e Condividi, il testo. Ogni turno si corregge
+/// toccandolo, come una casella qualsiasi: uscendo dal turno il testo si salva e le parole cambiate
+/// si imparano.
 struct RiunioneView: View {
+    @EnvironmentObject private var coordinator: FlowBridgeCoordinator
     let record: TranscriptRecord
+    @State private var turni: [Voci.Turno] = []
+    /// Il testo del turno quando ci si e' entrati: il confronto che dice cosa e' cambiato.
+    @State private var prima = ""
+    @State private var imparato: String?
+    @FocusState private var fuoco: Int?
+    private static let durataImparato: Duration = .seconds(4)
+
+    private var testo: String { turni.isEmpty ? record.text : Voci.componi(turni) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Carta.Spazio.s5) {
+            LazyVStack(alignment: .leading, spacing: Carta.Spazio.s5) {
                 VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
                     Text(record.titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
                     Maiuscoletto(testo: "\(Quando.giorno(record.createdAt)) · \(Quando.ora(record.createdAt)) · \(Quando.durata(record.audioDuration))")
                 }
                 HStack(spacing: Carta.Spazio.s2) {
-                    PulsanteCopia(testo: record.text, pieno: true)
-                    ShareLink(item: record.text) { Text("Condividi").frame(maxWidth: .infinity) }
+                    PulsanteCopia(testo: testo, pieno: true)
+                    ShareLink(item: testo) { Text("Condividi").frame(maxWidth: .infinity) }
                         .buttonStyle(StilePillola())
                 }
-                ForEach(Array(record.text.split(separator: Voci.separatore).enumerated()), id: \.offset) { _, paragrafo in
-                    let turno = Voci.turno(paragrafo)
+                ForEach(turni.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
-                        if let voce = turno?.voce { Maiuscoletto(testo: voce, colore: Carta.sabbiaTesto) }
-                        Text(turno?.testo ?? paragrafo)
+                        if let voce = turni[i].voce { Maiuscoletto(testo: voce, colore: Carta.sabbiaTesto) }
+                        TextField("", text: $turni[i].testo, axis: .vertical)
                             .font(.lettura(Carta.Testo.base))
                             .lineSpacing(Carta.Testo.base * (Carta.Testo.interlinea - 1))
                             .foregroundStyle(Carta.inchiostro)
-                            .textSelection(.enabled)
+                            .focused($fuoco, equals: i)
+                            .onChange(of: turni[i].testo) { vecchio, nuovo in
+                                // Invio chiude la correzione: una riga vuota spezzerebbe il turno in due.
+                                guard nuovo.filter(\.isNewline).count > vecchio.filter(\.isNewline).count else { return }
+                                turni[i].testo = vecchio
+                                fuoco = nil
+                            }
                     }
                 }
             }
             .padding(Carta.Spazio.s5)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            if let imparato {
+                Text(imparato)
+                    .font(.mono(Carta.Testo.s))
+                    .foregroundStyle(Carta.suAccento)
+                    .padding(.horizontal, Carta.Spazio.s4)
+                    .padding(.vertical, Carta.Spazio.s2)
+                    .background(Carta.accento, in: Capsule())
+                    .padding(.bottom, Carta.Spazio.s2)
+                    .transition(.opacity)
+            }
+        }
         .suCarta()
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if turni.isEmpty { turni = Voci.turni(record.text) } }
+        .onChange(of: fuoco) { vecchio, nuovo in
+            if let vecchio { salva(vecchio) }
+            if let nuovo { prima = turni[nuovo].testo }
+        }
+        .onDisappear { if let fuoco { salva(fuoco) } }
+    }
+
+    /// Si esce da un turno: se e' cambiato, il testo si salva e le parole corrette si imparano.
+    private func salva(_ i: Int) {
+        guard turni.indices.contains(i), turni[i].testo != prima else { return }
+        let coppie = Correzioni.coppie(prima: prima, dopo: turni[i].testo)
+        prima = turni[i].testo
+        Task { await coordinator.correggi(record.id, testo: testo, imparate: coppie) }
+        guard !coppie.isEmpty else { return }
+        HapticPlayer.transcriptReady()
+        let messaggio = "✓ Imparato: " + coppie.map { "\($0.da) → \($0.a)" }.joined(separator: ", ")
+        UIAccessibility.post(notification: .announcement, argument: messaggio)
+        withAnimation(Carta.Moto.veloce) { imparato = messaggio }
+        Task {
+            try? await Task.sleep(for: Self.durataImparato)
+            withAnimation(Carta.Moto.veloce) { if imparato == messaggio { imparato = nil } }
+        }
     }
 }

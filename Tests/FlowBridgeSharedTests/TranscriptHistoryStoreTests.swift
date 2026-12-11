@@ -38,6 +38,20 @@ final class TranscriptHistoryStoreTests: XCTestCase {
         XCTAssertEqual(all.first?.record.text, "da tenere")
     }
 
+    /// Se la correzione cambia id, data o le altre riunioni, una riunione corretta sparisce o si sposta.
+    func testIlTestoCorrettoPrendeIlPostoDellOriginale() async throws {
+        let store = try makeStore()
+        let riunione = record(text: "Speaker A: parliamo di orbital")
+        try await store.add(riunione)
+        try await store.add(record(text: "un'altra"))
+
+        try await store.aggiorna(testo: "Speaker A: parliamo di Orbel", id: riunione.id)
+
+        let all = await store.all()
+        XCTAssertEqual(all.map(\.record.text), ["un'altra", "Speaker A: parliamo di Orbel"])
+        XCTAssertEqual(all.last?.record.createdAt, riunione.createdAt)
+    }
+
     func testAllPinnedStillKeepsNewestTake() async throws {
         let store = try makeStore()
         for index in 1...FlowBridgeConstants.historyCapacity {
