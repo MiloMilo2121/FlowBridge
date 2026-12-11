@@ -18,6 +18,7 @@ private let testoAscolto = "Ti ascolto…"
 /// Come `OsservaCampo` sul Mac: dopo una dettatura si rilegge il campo ogni 3 s per due minuti.
 private let osservaOgni: Duration = .seconds(3)
 private let osservaLetture = 40
+private let osservaPerSecondi: TimeInterval = 120
 
 /// La vista radice: con `UIInputViewAudioFeedback` i tasti fanno il click di sistema.
 private final class Fondo: UIInputView, UIInputViewAudioFeedback {
@@ -93,6 +94,7 @@ final class KeyboardViewController: UIInputViewController {
         tastiera.mostraGlobo = needsInputModeSwitchKey
         // La vibrazione dei tasti, come le altre cose fuori dalla sandbox, vuole l'accesso completo.
         tastiera.aptico = hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
+        tastiera.aptico?.prepare()  // anche il primo tasto vibra subito
         aggiornaCampo()
         aggiornaBarra()
         startLiveUpdates()
@@ -126,7 +128,11 @@ final class KeyboardViewController: UIInputViewController {
         textDocumentProxy.insertText(c)
         // Come iOS: dopo l'apostrofo si torna alle lettere.
         if c == "'", tastiera.pagina != .lettere { tastiera.vaiA(.lettere) }
-        aggiornaMaiuscole()
+        // Dopo un carattere la maiuscola automatica si spegne: si sa senza rileggere il campo. Una
+        // lettura per tasto rallenta chi scrive veloce; il resto lo sistema `textDidChange`.
+        if tastiera.maiuscole == .una, textDocumentProxy.autocapitalizationType != .allCharacters {
+            tastiera.maiuscole = .no
+        }
     }
 
     private func spazio() {
@@ -297,11 +303,16 @@ final class KeyboardViewController: UIInputViewController {
             completedSessionID = nil
             liveInsertAborted = false
             lastSessionID = snapshot.sessionID
-            let vecchia = snapshot.isFinal && snapshot.updatedAt < Date().addingTimeInterval(-finaleRecenteSecondi)
-            if Self.sessioneToccata == snapshot.sessionID || vecchia {
+            let eta = Date().timeIntervalSince(snapshot.updatedAt)
+            let scritta = Self.sessioneToccata == snapshot.sessionID
+            if scritta || (snapshot.isFinal && eta > finaleRecenteSecondi) {
                 // Un'altra istanza di questa tastiera l'ha gia' scritta: il campo non si tocca piu'.
                 liveInsertAborted = true
                 completedSessionID = snapshot.sessionID
+                // iOS ricrea la tastiera quando ricompare: la correzione si guarda lo stesso.
+                if scritta, snapshot.isFinal, eta < osservaPerSecondi {
+                    osservaCorrezioni(inserito: snapshot.text)
+                }
                 return
             }
         }
@@ -338,8 +349,10 @@ final class KeyboardViewController: UIInputViewController {
 
         let nextText = snapshot.text
         guard nextText != lastInsertedText else {
+            // Il caso piu' comune: a fine dettatura le parole sono gia' tutte nel campo.
             if snapshot.isFinal {
                 completedSessionID = snapshot.sessionID
+                osservaCorrezioni(inserito: nextText)
             }
             return
         }

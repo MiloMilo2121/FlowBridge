@@ -102,6 +102,8 @@ final class Tastiera: UIView {
         barra.adjustsFontSizeToFitWidth = true
         barra.minimumScaleFactor = 0.8
         addSubview(barra)
+        fumetto.isHidden = true
+        addSubview(fumetto)
         ricostruisci()
     }
 
@@ -166,6 +168,7 @@ final class Tastiera: UIView {
             }
             return (azione, vista)
         }
+        bringSubviewToFront(fumetto)
         aggiornaEtichette()
         aggiornaNuvoletta()
         setNeedsLayout()
@@ -330,7 +333,7 @@ final class Tastiera: UIView {
             tasti[i].vista.premuto = true
             switch tasti[i].azione {
             case .carattere(let c):
-                fumetto.mostra(tasti[i].vista, testo: etichetta(c), in: self)
+                fumetto.mostra(tasti[i].vista, testo: etichetta(c), largo: bounds.width)
                 if varianti[c] != nil {
                     p.attesa = .scheduledTimer(withTimeInterval: attesaVarianti,
                                                repeats: false) { [weak self] _ in
@@ -380,7 +383,7 @@ final class Tastiera: UIView {
                 p.attesa?.invalidate()
                 p.indice = i
                 tasti[i].vista.premuto = true
-                fumetto.mostra(tasti[i].vista, testo: etichetta(c), in: self)
+                fumetto.mostra(tasti[i].vista, testo: etichetta(c), largo: bounds.width)
             }
         }
     }
@@ -398,7 +401,7 @@ final class Tastiera: UIView {
         p.attesa?.invalidate()
         let azione = tasti[p.indice].azione
         tasti[p.indice].vista.premuto = false
-        fumetto.removeFromSuperview()
+        fumetto.isHidden = true
         if let elenco = p.varianti {
             scelte.removeFromSuperview()
             if scrivi { comandi?.carattere(etichetta(elenco[p.scelta])) }
@@ -437,7 +440,7 @@ final class Tastiera: UIView {
     private func apriVarianti(_ touch: UITouch) {
         guard let p = pressioni[touch], case .carattere(let c) = tasti[p.indice].azione,
               let elenco = varianti[c] else { return }
-        fumetto.removeFromSuperview()
+        fumetto.isHidden = true
         p.varianti = elenco
         p.scelta = 0
         scelte.mostra(elenco.map(etichetta), sopra: tasti[p.indice].vista, in: self)
@@ -532,6 +535,7 @@ final class VistaTasto: UIView {
         super.layoutSubviews()
         testo.frame = bounds.insetBy(dx: 2, dy: 0)
         icona.frame = bounds
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: raggioTasto).cgPath
     }
 
     func scrivi(_ s: String, grande: Bool) {
@@ -586,13 +590,14 @@ private final class Fumetto: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) non usato") }
 
-    func mostra(_ tasto: UIView, testo s: String, in contenitore: UIView) {
+    func mostra(_ tasto: UIView, testo s: String, largo: CGFloat) {
         testo.text = s
         let w = tasto.bounds.width + 16, h = tasto.bounds.height + 10
-        let x = min(max(tasto.frame.midX - w / 2, 0), contenitore.bounds.width - w)
+        let x = min(max(tasto.frame.midX - w / 2, 0), largo - w)
         frame = CGRect(x: x, y: tasto.frame.minY - h + 4, width: w, height: h)
         testo.frame = bounds
-        contenitore.addSubview(self)
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
+        isHidden = false
     }
 }
 
