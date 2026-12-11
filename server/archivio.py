@@ -25,10 +25,11 @@ import shutil
 import tempfile
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
 
 MAX_VOCE_BYTES = 2 * 1024 * 1024  # una riunione di 72 minuti e' circa 80 KB di testo
 MAX_AUDIO_BYTES = 80 * 1024 * 1024  # due ore di AAC a 64 kbps sono circa 60 MB
@@ -43,6 +44,7 @@ MCP_PROTOCOLLI = ("2025-06-18", "2025-03-26", "2024-11-05")
 MCP_TIPI = ("call", "dettatura", "nota")  # correzioni e parole servono ai dispositivi, non a Claude
 MCP_MAX_NOTA = 100_000
 MCP_ESTRATTO = 160  # caratteri attorno alla parola trovata
+FUSO = ZoneInfo("Europe/Rome")  # le voci portano l'ora che era li': elenca filtra per giorno
 
 
 class Folder:
@@ -90,19 +92,20 @@ class Archive:
 
 
 def _voci(archive: Archive, tipo=None) -> list:
-    """Le voci leggibili, dalla piu' recente.
+    """Le voci leggibili, dalla piu' recente. Di una riunione rifatta con Ripassa (stessa
+    impronta) resta l'ultima arrivata, come sull'iPhone.
     scorciatoia: rilegge tutto il diario a ogni chiamata; basta fino a qualche migliaio di voci."""
-    out = []
-    for p in archive.voci.path.glob("*.json"):
-        if p.name.endswith(".cancellata.json"):
+    per_chiave = {}
+    for nome in archive.voci.log.read_text().splitlines():  # in ordine di arrivo
+        if nome.endswith(".cancellata.json"):
             continue
         try:
-            v = json.loads(p.read_bytes())
+            v = json.loads((archive.voci.path / nome).read_bytes())
         except (OSError, ValueError):
-            continue  # una voce tolta da una lapide mentre si legge
+            continue  # una voce tolta da una lapide
         if v.get("tipo") in MCP_TIPI and (tipo is None or v.get("tipo") == tipo) and v.get("testo"):
-            out.append(v)
-    return sorted(out, key=_istante, reverse=True)
+            per_chiave[v.get("impronta") or nome] = v
+    return sorted(per_chiave.values(), key=_istante, reverse=True)
 
 
 def _istante(v: dict) -> float:
@@ -169,7 +172,7 @@ def mcp_scrivi_nota(archive, testo: str, titolo=None) -> str:
         return f"La nota deve avere un testo, al massimo {MCP_MAX_NOTA} caratteri."
     uid = str(uuid.uuid4())
     voce = {"schema": 1, "id": uid.upper(), "dispositivo": "claude", "tipo": "nota",
-            "quando": datetime.now(timezone.utc).isoformat(timespec="seconds"), "testo": testo}
+            "quando": datetime.now(FUSO).isoformat(timespec="seconds"), "testo": testo}
     if titolo:
         voce["titolo"] = titolo
     fd, tmp = tempfile.mkstemp(dir=archive.tmp)

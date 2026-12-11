@@ -121,6 +121,16 @@ class ArchivioTest(unittest.TestCase):
         voce = self.call("GET", "/voci?dopo=0")[1]["voci"][0]
         self.assertEqual((voce["tipo"], voce["dispositivo"]), ("nota", "claude"))
 
+    def test_mcp_di_una_riunione_rifatta_mostra_solo_l_ultima(self):
+        for n, testo in enumerate(["prima versione", "versione ripassata"]):
+            uid = UID[:-1] + str(n)
+            self.call("PUT", f"/voci/{uid}.json", {"id": uid, "tipo": "call", "testo": testo,
+                                                   "quando": "2026-12-10T11:11:00+01:00",
+                                                   "impronta": "a" * 64})
+        out = self.mcp("tools/call", {"name": "elenca", "arguments": {}})["content"][0]["text"]
+        self.assertNotIn("prima versione", out)
+        self.assertIn("versione ripassata", out)
+
 
 if __name__ == "__main__":
     unittest.main()
