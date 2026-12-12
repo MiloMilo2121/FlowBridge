@@ -86,6 +86,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Chiesto prima che la tastiera sia comparsa, a volte fa cadere il processo dentro UIKit.
+        tastiera.mostraGlobo = needsInputModeSwitchKey
         // I gesti di sistema ai bordi (Home, Centro di Controllo) trattengono il tocco ~0,3 s prima di
         // passarlo: i tasti vicino al bordo sembravano lenti. Le tastiere di Apple non hanno l'attesa.
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
@@ -93,7 +95,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        tastiera.mostraGlobo = needsInputModeSwitchKey
         // La vibrazione dei tasti, come le altre cose fuori dalla sandbox, vuole l'accesso completo.
         tastiera.aptico = hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
         tastiera.aptico?.prepare()  // anche il primo tasto vibra subito

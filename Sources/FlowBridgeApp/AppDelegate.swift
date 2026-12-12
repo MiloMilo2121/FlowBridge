@@ -19,10 +19,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// «Registra» sull'avviso della riunione: apre l'app e parte, se non sta gia' registrando.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler fatto: @escaping () -> Void
+    ) {
         let azione = response.actionIdentifier
-        await MainActor.run {
+        // iOS vuole la risposta sul filo principale: la forma `async` la dava da un altro e l'app cadeva.
+        nonisolated(unsafe) let fatto = fatto
+        Task { @MainActor in
+            defer { fatto() }
             guard azione == Calendario.azioneRegistra else { return }
             let coordinator = FlowBridgeCoordinator.shared
             guard coordinator.activeMode == nil, coordinator.state.isSettled else { return }

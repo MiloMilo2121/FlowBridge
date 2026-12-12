@@ -202,7 +202,9 @@ actor CloudEngine {
             // Upload failed (offline, key revoked, provider down): the file
             // stays in the safety folder and waits in Settings for the user to
             // transcribe or discard it. Nothing is lost.
-            liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "invio non riuscito, la registrazione resta sul telefono")
+            let motivo = (error as? FlowBridgeError) == .emptyTranscript ? "nessuna parola sentita" : "\(error)"
+            liveStore.writeError(sessionID: sessionID, sequence: Int.max,
+                                 message: "Dettatura non riuscita (\(motivo)): l'audio resta in Impostazioni")
             throw FlowBridgeError.transcriptionFailed(error.localizedDescription)
         }
     }

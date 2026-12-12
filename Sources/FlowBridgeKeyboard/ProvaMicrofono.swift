@@ -16,6 +16,7 @@ final class ProvaMicrofono: NSObject, WKUIDelegate, WKScriptMessageHandler {
     <script>
     const dici = m => webkit.messageHandlers.\(canale).postMessage(m);
     (async () => {
+      dici("pagina viva");
       try {
         if (!navigator.mediaDevices) return dici("fine: la pagina non vede il microfono");
         const flusso = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -66,8 +67,9 @@ final class ProvaMicrofono: NSObject, WKUIDelegate, WKScriptMessageHandler {
         }
     }
 
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+    // Senza questo metodo WebKit mostra un suo avviso, e in una tastiera l'avviso fa cadere il processo.
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
         passo("la pagina chiede il microfono")
         return .grant
     }
