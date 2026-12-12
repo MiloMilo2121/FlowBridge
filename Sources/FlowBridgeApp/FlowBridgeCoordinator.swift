@@ -54,6 +54,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// Per misurare: dal tocco al microfono acceso, e dal rilascio al testo.
     static let tempiKey = "ultimiTempi"
     private var comandoCreato: Date?
+    private var fermaAppenaParte = false
     private var microfonoInMs = 0
     /// Bumped whenever history changes, so lists reload.
     @Published private(set) var historyRevision = 0
@@ -89,7 +90,33 @@ final class FlowBridgeCoordinator: ObservableObject {
         await consumePendingCommand()
         await processQueuedAudioIfNeeded()
         await sincronizzaArchivio()
+        #if DEBUG
+        if let secondi = ProcessInfo.processInfo.environment[Self.autoprovaVariabile].flatMap(Double.init) {
+            await autoprova(secondi)
+        }
+        #endif
     }
+
+    #if DEBUG
+    private static let autoprovaVariabile = "FLOWBRIDGE_AUTOPROVA"
+
+    /// Una dettatura fatta da sola e raccontata sulla console: lanciata dal Mac con
+    /// `devicectl ... --console -e '{"FLOWBRIDGE_AUTOPROVA":"8"}'`, prova microfono, motore e
+    /// testo sul telefono vero senza toccarlo.
+    private func autoprova(_ secondi: Double) async {
+        func dici(_ riga: String) { FileHandle.standardError.write(Data("AUTOPROVA \(riga)\n".utf8)) }
+        await toggleRecording()
+        dici("avviata: stato \(state), \(statusMessage ?? "")")
+        try? await Task.sleep(for: .seconds(secondi))
+        dici("prima del rilascio: \(LiveTranscriptStore.latest()?.text.count ?? 0) caratteri nel campo")
+        await toggleRecording()
+        let fine = LiveTranscriptStore.latest()
+        dici("motore: \(await transcriber.diagnosi())")
+        dici("fine: stato \(state), \(statusMessage ?? ""), \(UserDefaults.standard.string(forKey: Self.tempiKey) ?? "")")
+        // Il testo non si stampa: il microfono sente anche la stanza.
+        dici(fine?.isError == true ? "errore: \(fine?.previewText ?? "")" : "testo: \(fine?.text.count ?? 0) caratteri")
+    }
+    #endif
 
     /// Il testo di una riunione corretto a mano resta su questo telefono; le parole cambiate vanno
     /// al Mac come correzioni, e da li' nel vocabolario.
@@ -277,6 +304,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         // state of the work in flight.
         guard state.isSettled else { return }
         state = .starting
+        fermaAppenaParte = false
         activeMode = mode
         let startedAt = Date()
         let sessionID = UUID()
@@ -317,6 +345,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             startMaxDurationTimer()
             HapticPlayer.listeningStarted()
             UIAccessibility.post(notification: .announcement, argument: "Listening")
+            if fermaAppenaParte { await stopRecordingAndTranscribe() }
         } catch {
             activityController.end(immediately: true)
             activeMode = nil
@@ -483,48 +512,23 @@ final class FlowBridgeCoordinator: ObservableObject {
         let pending = AudioSafetyBuffer.pendingRecordings(in: directory)
         guard !pending.isEmpty else { return }
 
-        for recording in pending {
-            // A file automatic recovery gave up on is left alone: it stays
-            // on disk for the user to retry or discard from Settings, but
-            // retrying it on every launch only burns battery and startup.
-            if recording.isExhausted {
-                continue
-            }
-
+        // Nothing leaves the phone on its own: an interrupted recording may be
+        // one the user did not want transcribed. It waits in Settings.
+        for recording in pending where !recording.isExhausted {
             guard recording.duration >= FlowBridgeConstants.safetyBufferMinimumRecoverySeconds else {
-                // Sub-second holds no speech: nothing worth recovering.
+                // Sub-second holds no speech: nothing worth keeping.
                 AudioSafetyBuffer.remove(recording)
                 continue
             }
-
-            // Count the attempt BEFORE making it: a recovery that kills the
-            // process (jetsam on a long decode) must still move the file
-            // towards being left alone, or it would crash every launch.
-            guard let attempt = AudioSafetyBuffer.recordRecoveryAttempt(recording) else {
-                continue
-            }
-
-            state = .transcribing
-            statusMessage = "Recupero una registrazione interrotta"
-
-            if await transcribeRecovered(attempt, forgiveTransient: true) {
-                statusMessage = "Registrazione interrotta recuperata"
-            } else {
-                state = .idle
-                statusMessage = "Una registrazione interrotta non si è potuta trascrivere"
-            }
+            AudioSafetyBuffer.park(recording)
+            statusMessage = "Una registrazione interrotta aspetta in Impostazioni"
         }
     }
 
     /// Transcribes a safety-buffer recording and, only once the transcript is
     /// safely stored, deletes it. On failure the file stays: it is still the
-    /// user's dictation and the only copy of it. With `forgiveTransient`, a
-    /// transient failure (no network for the cloud engine) gives the attempt
-    /// back, because the audio was never the problem.
-    private func transcribeRecovered(
-        _ recording: AudioSafetyBuffer.PendingRecording,
-        forgiveTransient: Bool
-    ) async -> Bool {
+    /// user's dictation and the only copy of it.
+    private func transcribeRecovered(_ recording: AudioSafetyBuffer.PendingRecording) async -> Bool {
         do {
             let audio = RecordedAudio(url: recording.url, duration: recording.duration)
             let record = try await transcriber.transcribe(recording: audio, source: .recovered)
@@ -538,16 +542,13 @@ final class FlowBridgeCoordinator: ObservableObject {
             AudioSafetyBuffer.remove(recording)
             return true
         } catch {
-            if forgiveTransient, error is URLError {
-                AudioSafetyBuffer.withdrawRecoveryAttempt(recording)
-            }
             return false
         }
     }
 
     // MARK: - Unrecovered dictations (Settings)
 
-    /// Re-reads the recordings automatic recovery gave up on.
+    /// Re-reads the interrupted recordings waiting for the user.
     func refreshUnrecoveredDictations() {
         guard let directory = try? AudioSafetyBuffer.defaultDirectory() else {
             unrecoveredDictations = []
@@ -576,16 +577,13 @@ final class FlowBridgeCoordinator: ObservableObject {
 
         state = .transcribing
         statusMessage = "Trascrivo la registrazione salvata"
-        if await transcribeRecovered(attempt, forgiveTransient: false) {
+        if await transcribeRecovered(attempt) {
             statusMessage = "Registrazione trascritta e copiata"
             return true
         }
         // Back among the exhausted: the user retried by hand, so the
         // launch loop should not pick it up again on its own.
-        var parked = attempt
-        while !parked.isExhausted, let next = AudioSafetyBuffer.recordRecoveryAttempt(parked) {
-            parked = next
-        }
+        AudioSafetyBuffer.park(attempt)
         state = .idle
         statusMessage = "La registrazione salvata non si è potuta trascrivere"
         return false
@@ -602,7 +600,10 @@ final class FlowBridgeCoordinator: ObservableObject {
         switch state {
         case .recording:
             await stopRecordingAndTranscribe()
-        case .idle, .starting, .ready, .failed, .transcribing:
+        case .starting:
+            // Il dito ha lasciato il tasto prima che il microfono fosse acceso: si ferma appena parte.
+            fermaAppenaParte = true
+        case .idle, .ready, .failed, .transcribing:
             break
         }
     }

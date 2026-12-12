@@ -54,6 +54,9 @@ public enum FlowBridgeConstants {
     public static let microfonoProntoSecondi: TimeInterval = 5 * 60
     /// Oltre questa eta' un comando di avvio o stop non si esegue piu': nessuno lo aspetta.
     public static let comandoScadeSecondi: TimeInterval = 30
+    /// La prova della tastiera che registra da sola: l'interruttore e l'ultimo esito.
+    public static let provaMicrofonoKey = "provaMicrofonoTastiera"
+    public static let provaMicrofonoEsitoKey = "provaMicrofonoEsito"
 
     public static let safetyBufferDirectoryName = "SafetyBuffer"
     /// AAC bitrate: transparent for speech, ~29 MB per hour.

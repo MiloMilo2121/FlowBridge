@@ -6,7 +6,7 @@ import Foundation
 /// Records into the crash-safe AAC file (`AudioSafetyBuffer`) and transcribes
 /// in the cloud. A meeting is uploaded on stop to ElevenLabs Scribe; a
 /// dictation is also streamed live to AssemblyAI (EU), so the text is ready
-/// at release. On any failure the file stays and the next launch retries it.
+/// at release. On any failure the file stays and waits in Settings.
 actor CloudEngine {
     private static let log = Logger(subsystem: "com.marcomilanello.flowbridge", category: "audio")
     enum Mode: Sendable {
@@ -51,6 +51,11 @@ actor CloudEngine {
         input.installTap(onBus: 0, bufferSize: 4_096, format: input.outputFormat(forBus: 0)) { _, _ in }
         pronto = engine
     }
+
+    #if DEBUG
+    private var ultima: Streaming?
+    func diagnosi() -> String { ultima?.diagnosi ?? "nessuna sessione col motore della dettatura" }
+    #endif
 
     func spegniIlMicrofono() {
         pronto?.inputNode.removeTap(onBus: 0)
@@ -138,6 +143,9 @@ actor CloudEngine {
         let resampler = try live.map { _ in try PCM16Resampler(from: format) }
         live?.apri()
         streaming = live
+        #if DEBUG
+        ultima = live
+        #endif
 
         let accumulator = sampleAccumulator
         input.installTap(onBus: 0, bufferSize: 1_024, format: format) { pcmBuffer, _ in
@@ -200,9 +208,11 @@ actor CloudEngine {
             )
         } catch {
             // Upload failed (offline, key revoked, provider down): the file
-            // stays in the safety folder, so the next launch recovers and
-            // re-transcribes this dictation. Nothing is lost.
-            liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "invio non riuscito, la registrazione resta sul telefono")
+            // stays in the safety folder and waits in Settings for the user to
+            // transcribe or discard it. Nothing is lost.
+            let motivo = (error as? FlowBridgeError) == .emptyTranscript ? "nessuna parola sentita" : "\(error)"
+            liveStore.writeError(sessionID: sessionID, sequence: Int.max,
+                                 message: "Dettatura non riuscita (\(motivo)): l'audio resta in Impostazioni")
             throw FlowBridgeError.transcriptionFailed(error.localizedDescription)
         }
     }

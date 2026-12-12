@@ -203,12 +203,14 @@ public actor AudioSafetyBuffer {
         renamed(pending, attempt: pending.recoveryAttempt + 1)
     }
 
-    /// Gives back an attempt that failed for a transient reason (no
-    /// network): the audio was never the problem, so it must not bring the
-    /// file closer to being given up on.
+    /// Parks a recording among the exhausted ones: nothing transcribes it on
+    /// its own any more, it waits in Settings for the user to transcribe or
+    /// discard it.
     @discardableResult
-    public static func withdrawRecoveryAttempt(_ pending: PendingRecording) -> PendingRecording? {
-        renamed(pending, attempt: max(0, pending.recoveryAttempt - 1))
+    public static func park(_ pending: PendingRecording) -> PendingRecording {
+        var parked = pending
+        while !parked.isExhausted, let next = recordRecoveryAttempt(parked) { parked = next }
+        return parked
     }
 
     /// Clears the count: a user-initiated retry starts from scratch.

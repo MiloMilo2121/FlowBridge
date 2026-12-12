@@ -3,6 +3,7 @@ import UIKit
 
 private let finestraDoppioSpazio: TimeInterval = 0.5
 private let durataAiuto: Duration = .seconds(2)
+private let durataProva: Duration = .seconds(20)
 private let durataImparato: Duration = .seconds(4)
 /// L'ultima sessione in cui una tastiera ha gia' scritto. iOS ricrea la tastiera ogni volta che
 /// ricompare: senza questo ricordo condiviso, tornando a FlowBridge la dettatura rientrava una seconda volta.
@@ -31,6 +32,7 @@ final class KeyboardViewController: UIInputViewController {
     private var ultimoSpazio = Date.distantPast
     private var aiuto: Task<Void, Never>?
     private var osservazione: Task<Void, Never>?
+    private var prova: ProvaMicrofono?
     private var erroreDettatura: String?
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
@@ -76,6 +78,7 @@ final class KeyboardViewController: UIInputViewController {
             spazio: { [weak self] in self?.spazio() },
             invio: { [weak self] in self?.invio() },
             nuvoletta: { [weak self] in self?.detta() },
+            nuvolettaLasciata: { [weak self] in self?.fermaDettatura() },
             globo: { [weak self] in self?.advanceToNextInputMode() },
             sposta: { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) },
             ricalcola: { [weak self] in self?.aggiornaMaiuscole() }
@@ -84,6 +87,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Chiesto prima che la tastiera sia comparsa, a volte fa cadere il processo dentro UIKit.
+        tastiera.mostraGlobo = needsInputModeSwitchKey
         // I gesti di sistema ai bordi (Home, Centro di Controllo) trattengono il tocco ~0,3 s prima di
         // passarlo: i tasti vicino al bordo sembravano lenti. Le tastiere di Apple non hanno l'attesa.
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
@@ -91,7 +96,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        tastiera.mostraGlobo = needsInputModeSwitchKey
         // La vibrazione dei tasti, come le altre cose fuori dalla sandbox, vuole l'accesso completo.
         tastiera.aptico = hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
         tastiera.aptico?.prepare()  // anche il primo tasto vibra subito
@@ -210,6 +214,14 @@ final class KeyboardViewController: UIInputViewController {
     /// indietro con «◀» in alto a sinistra.
     private func detta() {
         guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
+        if let condivise = try? SharedContainer.userDefaults(), condivise.bool(forKey: FlowBridgeConstants.provaMicrofonoKey) {
+            // Una prova sola: il tocco dopo torna a dettare, anche se la prova e' andata male.
+            condivise.set(false, forKey: FlowBridgeConstants.provaMicrofonoKey)
+            prova = ProvaMicrofono(in: view) { [weak self] passo in
+                self?.mostraMessaggioBreve("Prova: \(passo)", per: durataProva)
+            }
+            return
+        }
         guard let comandi = try? PendingCommandStore(), (try? comandi.write(.toggleRecording)) != nil
         else { return }
         Task { @MainActor [weak self] in
@@ -217,6 +229,13 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, comandi.peek() != nil else { return }
             if !self.apriApp() { self.mostraMessaggioBreve(testoAiuto) }
         }
+    }
+
+    /// La nuvoletta lasciata dopo averla tenuta: la dettatura si ferma. Se il comando d'avvio e' ancora
+    /// li', l'app non era viva e si sta aprendo: la dettatura resta accesa e la ferma il prossimo tocco.
+    private func fermaDettatura() {
+        guard let comandi = try? PendingCommandStore(), comandi.peek() == nil else { return }
+        try? comandi.write(.stopRecording)
     }
 
     /// Le estensioni non hanno `UIApplication.shared`: l'app si raggiunge risalendo la catena dei responder.

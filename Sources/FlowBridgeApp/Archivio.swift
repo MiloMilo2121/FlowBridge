@@ -42,8 +42,8 @@ actor Archivio {
 
     // MARK: - Riunioni da caricare
 
-    /// Porta la registrazione fuori dalla cartella dei recuperi (che al prossimo avvio la manderebbe
-    /// a Scribe) e le scrive accanto il sidecar della pipeline. Il nome e' lo sha256 dell'audio.
+    /// Porta la registrazione fuori dalla cartella dei recuperi (dove aspetterebbe in Impostazioni)
+    /// e le scrive accanto il sidecar della pipeline. Il nome e' lo sha256 dell'audio.
     static func accoda(_ file: URL, inizio: Date, durata: TimeInterval) throws {
         let sha = try impronta(file)
         let dir = try cartella()

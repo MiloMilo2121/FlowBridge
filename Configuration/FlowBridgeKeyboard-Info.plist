@@ -38,6 +38,8 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).KeyboardViewController</string>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>FlowBridge registra solo quando avvii una dettatura.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Archivo.ttf</string>

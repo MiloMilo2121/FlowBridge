@@ -82,6 +82,7 @@
 		CD2D4B9FEE7752AB9D0DE2EF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD6075A9DD9A8E21AD88055 /* SettingsView.swift */; };
 		DA0ADCE1B6A33E26B528AD06 /* Voci.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB8078F4BFDC513D0549FF9 /* Voci.swift */; };
 		DA5E5ED36F8BB2653202CD75 /* CloudEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5250059818D573A35AE0D37 /* CloudEngine.swift */; };
+		DB1A5281D0063CE1987040F1 /* ProvaMicrofono.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CDE66806B76BA474FAB89F /* ProvaMicrofono.swift */; };
 		DCE91C09FB09734B72B3ADA4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C3F5740251CFDF8DC6F6A766 /* Assets.xcassets */; };
 		E19D27A8A1F2C312D2B98F4A /* Archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6F6A34F1D4375C0CFD722857 /* Archivo.ttf */; };
 		E6D4FFBB36D53CF49FB78B71 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */; };
@@ -173,6 +174,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		00CDE66806B76BA474FAB89F /* ProvaMicrofono.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvaMicrofono.swift; sourceTree = "<group>"; };
 		00DB535FD420E969C6AE424C /* TranscriptRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptRecord.swift; sourceTree = "<group>"; };
 		011CCCC01EDEBC51F5573C15 /* ArchivioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivioView.swift; sourceTree = "<group>"; };
 		012730CA2C172FB3F3192A5C /* MicrophonePermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophonePermission.swift; sourceTree = "<group>"; };
@@ -343,6 +345,7 @@
 			isa = PBXGroup;
 			children = (
 				786B1AE80A62F3B8718B36D4 /* KeyboardViewController.swift */,
+				00CDE66806B76BA474FAB89F /* ProvaMicrofono.swift */,
 				CCC0919C6BA4FBF984FD5BA7 /* Tastiera.swift */,
 			);
 			path = FlowBridgeKeyboard;
@@ -623,6 +626,7 @@
 				B79EE505C26C31DA96FBA192 /* Carta.swift in Sources */,
 				ECB758C464DCD06ACEED5574 /* Disegno.swift in Sources */,
 				081FA5C1D34A98F5283614F9 /* KeyboardViewController.swift in Sources */,
+				DB1A5281D0063CE1987040F1 /* ProvaMicrofono.swift in Sources */,
 				19902B89764B3E62ED1941B9 /* Tastiera.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

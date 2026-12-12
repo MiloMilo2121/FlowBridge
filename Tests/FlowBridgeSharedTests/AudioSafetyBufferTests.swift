@@ -128,18 +128,17 @@ final class AudioSafetyBufferTests: XCTestCase {
         )
     }
 
-    func testWithdrawnAttemptGivesTheCountBack() async throws {
+    /// Without it an interrupted recording goes to the provider at the next
+    /// launch, with nobody asking.
+    func testParkedRecordingWaitsInTheListTheUserSees() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try await writeOneSecondRecording(in: directory)
 
         let fresh = try XCTUnwrap(AudioSafetyBuffer.pendingRecordings(in: directory).first)
-        let attempted = try XCTUnwrap(AudioSafetyBuffer.recordRecoveryAttempt(fresh))
-        // A transient failure (offline cloud) must not count against the file.
-        let withdrawn = try XCTUnwrap(AudioSafetyBuffer.withdrawRecoveryAttempt(attempted))
-        XCTAssertEqual(withdrawn.recoveryAttempt, 0)
-        XCTAssertEqual(withdrawn.url.lastPathComponent, fresh.url.lastPathComponent, "Back to the plain name")
-        XCTAssertEqual(AudioSafetyBuffer.pendingRecordings(in: directory).first?.recoveryAttempt, 0)
+        XCTAssertTrue(AudioSafetyBuffer.exhaustedRecordings(in: directory).isEmpty)
+        XCTAssertTrue(AudioSafetyBuffer.park(fresh).isExhausted)
+        XCTAssertEqual(AudioSafetyBuffer.exhaustedRecordings(in: directory).count, 1)
     }
 
     func testExhaustedRecordingsAreListedAndCanBeReset() async throws {
