@@ -78,6 +78,7 @@ final class KeyboardViewController: UIInputViewController {
             spazio: { [weak self] in self?.spazio() },
             invio: { [weak self] in self?.invio() },
             nuvoletta: { [weak self] in self?.detta() },
+            nuvolettaLasciata: { [weak self] in self?.fermaDettatura() },
             globo: { [weak self] in self?.advanceToNextInputMode() },
             sposta: { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) },
             ricalcola: { [weak self] in self?.aggiornaMaiuscole() }
@@ -226,6 +227,13 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, comandi.peek() != nil else { return }
             if !self.apriApp() { self.mostraMessaggioBreve(testoAiuto) }
         }
+    }
+
+    /// La nuvoletta lasciata dopo averla tenuta: la dettatura si ferma. Se il comando d'avvio e' ancora
+    /// li', l'app non era viva e si sta aprendo: la dettatura resta accesa e la ferma il prossimo tocco.
+    private func fermaDettatura() {
+        guard let comandi = try? PendingCommandStore(), comandi.peek() == nil else { return }
+        try? comandi.write(.stopRecording)
     }
 
     /// Le estensioni non hanno `UIApplication.shared`: l'app si raggiunge risalendo la catena dei responder.

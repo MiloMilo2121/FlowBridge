@@ -22,6 +22,8 @@ private let quotaInvio: CGFloat = 2.75
 
 private let attesaVarianti: TimeInterval = 0.4
 private let attesaCursore: TimeInterval = 0.35
+/// Oltre questo tempo la nuvoletta e' «tenuta»: lasciandola la dettatura si ferma.
+private let attesaTieni: TimeInterval = 0.35
 private let passoCursore: CGFloat = 9
 private let doppioTocco: TimeInterval = 0.3
 private let attesaCancella: TimeInterval = 0.5
@@ -62,6 +64,8 @@ struct Comandi {
     var spazio: () -> Void
     var invio: () -> Void
     var nuvoletta: () -> Void
+    /// Il dito lascia la nuvoletta dopo averla tenuta premuta.
+    var nuvolettaLasciata: () -> Void
     var globo: () -> Void
     var sposta: (Int) -> Void
     /// Cambio di pagina: le maiuscole automatiche si rifanno sul testo del campo.
@@ -296,6 +300,7 @@ final class Tastiera: UIView {
         var cursore = false
         var ultimoX: CGFloat
         var attesa: Timer?
+        let inizio = Date()
         init(indice: Int, x: CGFloat) { self.indice = indice; ultimoX = x }
     }
 
@@ -356,6 +361,9 @@ final class Tastiera: UIView {
                 p.attesa = .scheduledTimer(withTimeInterval: attesaCursore, repeats: false) { [weak self] _ in
                     MainActor.assumeIsolated { self?.entraCursore(touch) }
                 }
+            case .nuvoletta:
+                // Parte alla pressione, non al rilascio: si puo' parlare subito.
+                comandi?.nuvoletta()
             default: break
             }
         }
@@ -410,6 +418,11 @@ final class Tastiera: UIView {
         if azione == .cancella { fermaCancellazione() }
         if azione == .spazio, p.cursore {
             tasti.forEach { $0.vista.alpha = 1 }
+            return
+        }
+        if azione == .nuvoletta {
+            // Tenuta premuta, si detta finche' si tiene. Un tocco breve la lascia accesa: la spegne il prossimo.
+            if scrivi, Date().timeIntervalSince(p.inizio) >= attesaTieni { comandi?.nuvolettaLasciata() }
             return
         }
         if scrivi { esegui(azione, dalDito: true) }

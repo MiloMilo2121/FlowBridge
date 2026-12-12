@@ -54,6 +54,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// Per misurare: dal tocco al microfono acceso, e dal rilascio al testo.
     static let tempiKey = "ultimiTempi"
     private var comandoCreato: Date?
+    private var fermaAppenaParte = false
     private var microfonoInMs = 0
     /// Bumped whenever history changes, so lists reload.
     @Published private(set) var historyRevision = 0
@@ -277,6 +278,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         // state of the work in flight.
         guard state.isSettled else { return }
         state = .starting
+        fermaAppenaParte = false
         activeMode = mode
         let startedAt = Date()
         let sessionID = UUID()
@@ -317,6 +319,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             startMaxDurationTimer()
             HapticPlayer.listeningStarted()
             UIAccessibility.post(notification: .announcement, argument: "Listening")
+            if fermaAppenaParte { await stopRecordingAndTranscribe() }
         } catch {
             activityController.end(immediately: true)
             activeMode = nil
@@ -571,7 +574,10 @@ final class FlowBridgeCoordinator: ObservableObject {
         switch state {
         case .recording:
             await stopRecordingAndTranscribe()
-        case .idle, .starting, .ready, .failed, .transcribing:
+        case .starting:
+            // Il dito ha lasciato il tasto prima che il microfono fosse acceso: si ferma appena parte.
+            fermaAppenaParte = true
+        case .idle, .ready, .failed, .transcribing:
             break
         }
     }
