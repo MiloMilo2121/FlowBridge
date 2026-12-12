@@ -214,7 +214,9 @@ final class KeyboardViewController: UIInputViewController {
     /// indietro con «◀» in alto a sinistra.
     private func detta() {
         guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
-        if (try? SharedContainer.userDefaults())?.bool(forKey: FlowBridgeConstants.provaMicrofonoKey) == true {
+        if let condivise = try? SharedContainer.userDefaults(), condivise.bool(forKey: FlowBridgeConstants.provaMicrofonoKey) {
+            // Una prova sola: il tocco dopo torna a dettare, anche se la prova e' andata male.
+            condivise.set(false, forKey: FlowBridgeConstants.provaMicrofonoKey)
             prova = ProvaMicrofono(in: view) { [weak self] passo in
                 self?.mostraMessaggioBreve("Prova: \(passo)", per: durataProva)
             }

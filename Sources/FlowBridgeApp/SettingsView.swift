@@ -68,7 +68,7 @@ struct SettingsView: View {
                     }
                     .tint(Carta.accento)
                     .frame(minHeight: 44)
-                    Text("Acceso, il tasto della dettatura non detta: registra cinque secondi nella tastiera e dice cosa è arrivato. Niente va in rete."
+                    Text("Acceso, il prossimo tocco sul tasto della dettatura non detta: registra cinque secondi nella tastiera e dice cosa è arrivato. Poi si spegne da solo. Niente va in rete."
                          + (provaEsito.isEmpty ? "" : "\nUltima prova: \(provaEsito)"))
                         .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }

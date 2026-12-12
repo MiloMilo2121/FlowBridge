@@ -54,10 +54,19 @@ public final class Streaming: @unchecked Sendable {
     private var pacchetti = Pacchetti()
     private var byteInviati = 0
     private var chiusa = false
-    private var finali: [Int: String] = [:]
+    /// L'ultimo testo non vuoto di ogni turno. Su audio debole il server a volte chiude il turno
+    /// con un testo vuoto dopo averlo scritto: le parole gia' arrivate restano.
+    private var testi: [Int: String] = [:]
     private var esito: Result<String, Errore>?
     private var attesa: CheckedContinuation<Result<String, Errore>, Never>?
     private var parziali = 0
+    #if DEBUG
+    private var picco = 0
+    /// Per l'autoprova: se l'audio parte, se il microfono sente (picco su 32768) e se il motore risponde.
+    public var diagnosi: String {
+        serrata.withLock { "\(byteInviati) byte, picco \(picco), sessione aperta \(iniziata), parziali \(parziali)" }
+    }
+    #endif
     /// Il testo mentre si parla, da impostare prima di `apri()`: ogni chiamata porta tutto il
     /// testo fin li' e il suo numero d'ordine. Arriva col lucchetto tenuto, cosi' dopo il
     /// rilascio o un errore non ne parte piu' nessuna.
@@ -88,6 +97,9 @@ public final class Streaming: @unchecked Sendable {
     public func accoda(pcm dati: Data) {
         serrata.withLock {
             byteInviati += dati.count
+            #if DEBUG
+            picco = dati.withUnsafeBytes { $0.bindMemory(to: Int16.self).reduce(picco) { max($0, Int($1.magnitude)) } }
+            #endif
             for p in pacchetti.metti(dati) { manda(.data(p)) }
         }
     }
@@ -164,18 +176,17 @@ public final class Streaming: @unchecked Sendable {
             }
         case .turno(let ordine, let testo, let finale):
             let basta = serrata.withLock { () -> String? in
-                if finale { finali[ordine] = testo }
+                if !testo.isEmpty { testi[ordine] = testo }
                 if !chiusa, esito == nil, let alParziale {
-                    // Un parziale sostituisce il precedente dello stesso turno; i turni chiusi restano.
                     parziali += 1
-                    alParziale(Self.unisci(finali.merging([ordine: testo]) { _, nuovo in nuovo }), parziali)
+                    alParziale(Self.unisci(testi), parziali)
                 }
-                return finale && Self.bastaIlFinale(chiusa: chiusa, byteInviati: byteInviati) ? Self.unisci(finali) : nil
+                return finale && Self.bastaIlFinale(chiusa: chiusa, byteInviati: byteInviati) ? Self.unisci(testi) : nil
             }
             if let basta { finisci(.success(basta)) }
         case .fine:
             // Chiusa dal server prima del rilascio: il testo dopo non c'e', scrive il locale.
-            let (fatta, testo) = serrata.withLock { (chiusa, Self.unisci(finali)) }
+            let (fatta, testo) = serrata.withLock { (chiusa, Self.unisci(testi)) }
             finisci(fatta ? .success(testo) : .failure(.server("sessione chiusa prima del rilascio")))
         case .errore(let m):
             finisci(.failure(.server(m)))
@@ -245,8 +256,8 @@ public final class Streaming: @unchecked Sendable {
         chiusa && Double(byteInviati) / Double(byteAlSecondo) < secondiSenzaTurniChiusi
     }
 
-    public static func unisci(_ finali: [Int: String]) -> String {
-        finali.sorted { $0.key < $1.key }.map(\.value)
+    public static func unisci(_ testi: [Int: String]) -> String {
+        testi.sorted { $0.key < $1.key }.map(\.value)
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.joined(separator: " ")
     }
 }

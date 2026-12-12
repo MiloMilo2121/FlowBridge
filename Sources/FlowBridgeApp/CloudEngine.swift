@@ -52,6 +52,11 @@ actor CloudEngine {
         pronto = engine
     }
 
+    #if DEBUG
+    private var ultima: Streaming?
+    func diagnosi() -> String { ultima?.diagnosi ?? "nessuna sessione col motore della dettatura" }
+    #endif
+
     func spegniIlMicrofono() {
         pronto?.inputNode.removeTap(onBus: 0)
         pronto?.stop()
@@ -138,6 +143,9 @@ actor CloudEngine {
         let resampler = try live.map { _ in try PCM16Resampler(from: format) }
         live?.apri()
         streaming = live
+        #if DEBUG
+        ultima = live
+        #endif
 
         let accumulator = sampleAccumulator
         input.installTap(onBus: 0, bufferSize: 1_024, format: format) { pcmBuffer, _ in

@@ -90,7 +90,33 @@ final class FlowBridgeCoordinator: ObservableObject {
         await consumePendingCommand()
         await processQueuedAudioIfNeeded()
         await sincronizzaArchivio()
+        #if DEBUG
+        if let secondi = ProcessInfo.processInfo.environment[Self.autoprovaVariabile].flatMap(Double.init) {
+            await autoprova(secondi)
+        }
+        #endif
     }
+
+    #if DEBUG
+    private static let autoprovaVariabile = "FLOWBRIDGE_AUTOPROVA"
+
+    /// Una dettatura fatta da sola e raccontata sulla console: lanciata dal Mac con
+    /// `devicectl ... --console -e '{"FLOWBRIDGE_AUTOPROVA":"8"}'`, prova microfono, motore e
+    /// testo sul telefono vero senza toccarlo.
+    private func autoprova(_ secondi: Double) async {
+        func dici(_ riga: String) { FileHandle.standardError.write(Data("AUTOPROVA \(riga)\n".utf8)) }
+        await toggleRecording()
+        dici("avviata: stato \(state), \(statusMessage ?? "")")
+        try? await Task.sleep(for: .seconds(secondi))
+        dici("prima del rilascio: \(LiveTranscriptStore.latest()?.text.count ?? 0) caratteri nel campo")
+        await toggleRecording()
+        let fine = LiveTranscriptStore.latest()
+        dici("motore: \(await transcriber.diagnosi())")
+        dici("fine: stato \(state), \(statusMessage ?? ""), \(UserDefaults.standard.string(forKey: Self.tempiKey) ?? "")")
+        // Il testo non si stampa: il microfono sente anche la stanza.
+        dici(fine?.isError == true ? "errore: \(fine?.previewText ?? "")" : "testo: \(fine?.text.count ?? 0) caratteri")
+    }
+    #endif
 
     /// Il testo di una riunione corretto a mano resta su questo telefono; le parole cambiate vanno
     /// al Mac come correzioni, e da li' nel vocabolario.
