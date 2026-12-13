@@ -10,11 +10,11 @@ stored in the Keychain.
 
 ## Architecture
 
-- The main app records and uploads (`CloudEngine`). Extensions never record and never reach the network.
+- The main app records meetings and Action-button dictations (`CloudEngine`). The keyboard dictates on its own: a hidden web page opens the microphone only while you speak, and the audio streams to AssemblyAI EU (`DettaturaTastiera`). If the page cannot open the microphone, the keyboard falls back to the app. The share extension never records and never reaches the network.
 - Recordings stream as ADTS AAC frames (each readable on its own) into the App Group (`AudioSafetyBuffer`). An interrupted
-  recording is transcribed on the next launch; the file is deleted only once the transcript is stored.
-- The keyboard reads the latest transcript from the App Group and inserts it through
-  `UITextDocumentProxy`. Live updates arrive via Darwin notifications.
+  recording waits in Settings to be transcribed or deleted; the file is deleted only once the transcript is stored.
+- The keyboard inserts the text through `UITextDocumentProxy`, from its own dictation or from the app's,
+  both written to the App Group (`LiveTranscriptStore`). Live updates arrive via Darwin notifications.
 - The share extension only queues audio files into the App Group; the app transcribes them.
 - `StartDictationIntent` (AudioRecordingIntent) starts recording in the background with a Live
   Activity in the Dynamic Island. `ToggleDictationIntent` starts or stops it (Action Button).

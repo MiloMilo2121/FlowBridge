@@ -21,7 +21,6 @@ actor Archivio {
     private static let cursoreKey = "archivioCursore"
     private static let inviateKey = "archivioInviate"
     /// Le parole del vocabolario dal Mac: le legge la dettatura come keyterms.
-    static let paroleKey = "archivioParole"
     private static let pezzo = 1 << 20
     private let session = URLSession(configuration: .ephemeral)
     private var inCorso = false
@@ -162,7 +161,7 @@ actor Archivio {
             let cancellate = Set(pagina.voci.filter(\.eLapide).map(\.id)).union(rifatte)
             if try await storia.merge(records, removing: cancellate) { cambiata = true }
             if let parole = pagina.voci.last(where: { $0.parole != nil })?.parole {
-                UserDefaults.standard.set(parole, forKey: Self.paroleKey)
+                (try? SharedContainer.userDefaults())?.set(parole, forKey: FlowBridgeConstants.paroleKey)
             }
             // Arrivate da fuori: non vanno rimandate al server.
             var inviate = UserDefaults.standard.stringArray(forKey: Self.inviateKey) ?? []

@@ -1,5 +1,6 @@
 import FlowBridgeShared
 import SwiftUI
+import Security
 import UIKit
 import os
 
@@ -78,6 +79,11 @@ final class FlowBridgeCoordinator: ObservableObject {
     }
 
     func bootstrap() async {
+        // Dalla versione con la dettatura nella tastiera: chiavi e vocabolario stanno dove la tastiera li legge.
+        KeychainStore.condividi()
+        if let condivise = try? SharedContainer.userDefaults(), condivise.stringArray(forKey: FlowBridgeConstants.paroleKey) == nil {
+            condivise.set(UserDefaults.standard.stringArray(forKey: FlowBridgeConstants.paroleKey), forKey: FlowBridgeConstants.paroleKey)
+        }
         transcriptStore = try? TranscriptStore()
         historyStore = try? TranscriptHistoryStore()
         pendingCommandStore = try? PendingCommandStore()
@@ -105,6 +111,13 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// testo sul telefono vero senza toccarlo.
     private func autoprova(_ secondi: Double) async {
         func dici(_ riga: String) { FileHandle.standardError.write(Data("AUTOPROVA \(riga)\n".utf8)) }
+        let condivisa = SecItemCopyMatching([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: FlowBridgeConstants.cloudKeychainService,
+            kSecAttrAccount as String: KeychainStore.Key.dictation.rawValue,
+            kSecAttrAccessGroup as String: FlowBridgeConstants.appGroupIdentifier,
+        ] as CFDictionary, nil) == errSecSuccess
+        dici("chiave della dettatura nel portachiavi condiviso: \(condivisa)")
         await toggleRecording()
         dici("avviata: stato \(state), \(statusMessage ?? "")")
         try? await Task.sleep(for: .seconds(secondi))

@@ -3,7 +3,6 @@ import UIKit
 
 private let finestraDoppioSpazio: TimeInterval = 0.5
 private let durataAiuto: Duration = .seconds(2)
-private let durataProva: Duration = .seconds(20)
 private let durataImparato: Duration = .seconds(4)
 /// L'ultima sessione in cui una tastiera ha gia' scritto. iOS ricrea la tastiera ogni volta che
 /// ricompare: senza questo ricordo condiviso, tornando a FlowBridge la dettatura rientrava una seconda volta.
@@ -32,7 +31,7 @@ final class KeyboardViewController: UIInputViewController {
     private var ultimoSpazio = Date.distantPast
     private var aiuto: Task<Void, Never>?
     private var osservazione: Task<Void, Never>?
-    private var prova: ProvaMicrofono?
+    private var dettatura: DettaturaTastiera?
     private var erroreDettatura: String?
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
@@ -106,6 +105,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        // La tastiera sparisce: la dettatura si chiude e il testo resta nella cronologia dell'app.
+        dettatura?.ferma()
         stopLiveUpdates()
     }
 
@@ -208,20 +209,23 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - La barra sopra i tasti
 
-    /// La nuvoletta avvia o ferma la dettatura. La tastiera non puo' usare il microfono (regola di
-    /// iOS): lo chiede all'app con un comando. Se l'app e' viva lo prende subito; se il comando e'
-    /// ancora li', l'app e' ferma o chiusa: si apre un attimo FlowBridge, che lo esegue, e si torna
-    /// indietro con «◀» in alto a sinistra.
+    /// La nuvoletta avvia o ferma la dettatura, nella tastiera stessa. Una dettatura partita dall'app
+    /// (tasto Azione) si ferma da qui come prima.
     private func detta() {
         guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
-        if let condivise = try? SharedContainer.userDefaults(), condivise.bool(forKey: FlowBridgeConstants.provaMicrofonoKey) {
-            // Una prova sola: il tocco dopo torna a dettare, anche se la prova e' andata male.
-            condivise.set(false, forKey: FlowBridgeConstants.provaMicrofonoKey)
-            prova = ProvaMicrofono(in: view) { [weak self] passo in
-                self?.mostraMessaggioBreve("Prova: \(passo)", per: durataProva)
-            }
-            return
-        }
+        if let dettatura { return dettatura.ferma() }
+        guard !tastiera.ascolto, let nuova = DettaturaTastiera(
+            in: view,
+            ripiego: { [weak self] in self?.dettaConLApp() },
+            fine: { [weak self] in self?.dettatura = nil }
+        ) else { return dettaConLApp() }
+        dettatura = nuova
+    }
+
+    /// Il giro di prima, per quando il microfono non si apre nella tastiera: la tastiera chiede la
+    /// dettatura all'app con un comando. Se l'app e' viva lo prende subito; se il comando e' ancora
+    /// li', l'app e' ferma o chiusa: si apre un attimo FlowBridge, che lo esegue.
+    private func dettaConLApp() {
         guard let comandi = try? PendingCommandStore(), (try? comandi.write(.toggleRecording)) != nil
         else { return }
         Task { @MainActor [weak self] in
@@ -234,6 +238,7 @@ final class KeyboardViewController: UIInputViewController {
     /// La nuvoletta lasciata dopo averla tenuta: la dettatura si ferma. Se il comando d'avvio e' ancora
     /// li', l'app non era viva e si sta aprendo: la dettatura resta accesa e la ferma il prossimo tocco.
     private func fermaDettatura() {
+        if let dettatura { return dettatura.ferma() }
         guard let comandi = try? PendingCommandStore(), comandi.peek() == nil else { return }
         try? comandi.write(.stopRecording)
     }

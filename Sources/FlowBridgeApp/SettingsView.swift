@@ -5,12 +5,9 @@ import SwiftUI
 // scorciatoia: le chiavi stanno sul telefono finche' non c'e' il server con i gettoni (decision-37).
 struct SettingsView: View {
     @EnvironmentObject private var coordinator: FlowBridgeCoordinator
-    @AppStorage(CloudEngine.testoMentreParliKey) private var testoMentreParli = true
+    @AppStorage(FlowBridgeConstants.testoMentreParliKey, store: UserDefaults(suiteName: FlowBridgeConstants.appGroupIdentifier))
+    private var testoMentreParli = true
     @AppStorage(FlowBridgeCoordinator.tempiKey) private var tempi = ""
-    @AppStorage(FlowBridgeConstants.provaMicrofonoKey, store: UserDefaults(suiteName: FlowBridgeConstants.appGroupIdentifier))
-    private var provaMicrofono = false
-    @AppStorage(FlowBridgeConstants.provaMicrofonoEsitoKey, store: UserDefaults(suiteName: FlowBridgeConstants.appGroupIdentifier))
-    private var provaEsito = ""
 
     var body: some View {
         ScrollView {
@@ -61,15 +58,6 @@ struct SettingsView: View {
                     CampoChiave(titolo: "Gettone dell'archivio", fornitore: "Con l'archivio le riunioni le trascrive il Mac",
                                 chiave: .archivio)
                     Text("Le chiavi restano nel portachiavi di questo iPhone.")
-                        .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
-                    Toggle(isOn: $provaMicrofono) {
-                        Text("Prova: la tastiera registra da sola").font(.lettura(Carta.Testo.base))
-                            .foregroundStyle(Carta.inchiostro)
-                    }
-                    .tint(Carta.accento)
-                    .frame(minHeight: 44)
-                    Text("Acceso, il prossimo tocco sul tasto della dettatura non detta: registra cinque secondi nella tastiera e dice cosa è arrivato. Poi si spegne da solo. Niente va in rete."
-                         + (provaEsito.isEmpty ? "" : "\nUltima prova: \(provaEsito)"))
                         .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
                 .padding(.top, Carta.Spazio.s8)

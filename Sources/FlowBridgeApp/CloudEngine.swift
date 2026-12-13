@@ -16,7 +16,6 @@ actor CloudEngine {
 
     /// Seconds to wait for AssemblyAI after release before giving up.
     private static let dictationFinishSeconds: TimeInterval = 10
-    static let testoMentreParliKey = "testoMentreParli"
 
     private var audioEngine: AVAudioEngine?
     private var safetyBuffer: AudioSafetyBuffer?
@@ -119,21 +118,11 @@ actor CloudEngine {
         }
 
         // The session opens while the user speaks: the handshake costs nothing at release.
-        let live = mode == .dictation ? KeychainStore.load(.dictation).map { chiave -> Streaming in
-            let parole = UserDefaults.standard.stringArray(forKey: Archivio.paroleKey) ?? []
-            // I primi 100 vanno come termini; gli altri, con le riunioni di oggi, nel contesto.
-            let termini = Set(Streaming.termini(parole))
-            let contesto = Contesto.prompt(
-                riunioni: UserDefaults.standard.stringArray(forKey: Calendario.contestoKey) ?? [],
-                parole: parole.filter { !termini.contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
-            return Streaming(chiave: chiave, termini: parole, contesto: contesto)
-        } : nil
-        if UserDefaults.standard.object(forKey: Self.testoMentreParliKey) as? Bool ?? true {
+        let live = mode == .dictation ? KeychainStore.load(.dictation).map(Streaming.perDettatura) : nil
+        if Streaming.testoMentreParli {
             // Le parole compaiono mentre si parla: nell'isola e nel campo, dalla tastiera.
             live?.alParziale = { testo, numero in
-                // Il punto in coda a un parziale e' provvisorio: comparirebbe e sparirebbe a ogni secondo.
-                var testo = DictationTextNormalizer.normalize(testo)
-                if testo.hasSuffix(".") { testo.removeLast() }
+                let testo = DictationTextNormalizer.parziale(testo)
                 guard !testo.isEmpty else { return }
                 try? liveStore.write(LiveTranscriptSnapshot(
                     sessionID: sessionID, sequence: numero + 1, text: testo,

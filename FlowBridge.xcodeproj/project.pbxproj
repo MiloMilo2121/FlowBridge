@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		024C48C75778E2C5F7BCDFCC /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B453C3F7687571D700196B5 /* KeychainStore.swift */; };
 		05E5BFCE4048D77AED936ADA /* TranscriptRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00DB535FD420E969C6AE424C /* TranscriptRecord.swift */; };
 		0627519F0831E811DD2B2CC7 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A88C5488798C0EBBF2DC392 /* ShareViewController.swift */; };
 		07C0BE46F639764371503D96 /* QueuedAudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11AE725B3ADE0516C84B25F /* QueuedAudioStore.swift */; };
@@ -21,6 +20,7 @@
 		221F2651F56146C26642D27D /* AudioFileDurationReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 675BDFD16C278E4C6834CE04 /* AudioFileDurationReader.swift */; };
 		23C517C51D5E249DD8879ADF /* HapticPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9FF73C8B5B764406DF50EF0 /* HapticPlayer.swift */; };
 		2734546874792E697B1B952A /* OFL-DMMono.txt in Resources */ = {isa = PBXBuildFile; fileRef = 26AE647F12673971D70619E0 /* OFL-DMMono.txt */; };
+		2878578FEF3F506A64D13179 /* AACEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FB43C2DBDC58599A390866E /* AACEncoder.swift */; };
 		2C28275EA977E840147E0392 /* FlowBridgeKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 748711B42A512CA9A05AA1AC /* FlowBridgeKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2C47274F120E8031AF924D0F /* FlowBridgeConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA149C0EF32FD199CF8FE8DD /* FlowBridgeConstants.swift */; };
 		2CF22AC13D3C771DBEC0BCAA /* DictationIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C88713ACFE8BA339690319 /* DictationIntents.swift */; };
@@ -33,6 +33,7 @@
 		43EB0A4CFD7AF3BF23EF18C0 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 399A0AEAA06EC3C5FC0410F2 /* ContentView.swift */; };
 		4524F24693407336AC2DD37A /* OFL-Archivo.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8E2CDC041CB76CF9F712A7D5 /* OFL-Archivo.txt */; };
 		49EBD2B635C75D1F5C62F833 /* FlowBridgeShared.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 58C58B58F6E6B43E5BA3F25F /* FlowBridgeShared.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5024C6069C6F684B95DEE9E6 /* Streaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492F6F0E9D9EF940A6A5E589 /* Streaming.swift */; };
 		52C34B7F588061303A75F48D /* FlowBridgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64715A622B6B8DB9C2621BE5 /* FlowBridgeCoordinator.swift */; };
 		63980C454E8084B5691C433C /* FlowBridgeHomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66E0DAC1051FC60CF651C98 /* FlowBridgeHomeWidget.swift */; };
 		67982FD44626C1E611D18B68 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A4F3893646B2BAD2F9718DC5 /* Assets.xcassets */; };
@@ -41,6 +42,7 @@
 		70CE3E18A00FCD4CCF1A88E9 /* Carta.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FECBAE3BF67F1163DEC827C /* Carta.swift */; };
 		717180E61F523FF08F126E7E /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D0D60186052031316FC4FF34 /* DMMono-Medium.ttf */; };
 		746430C46F885BB1099C6AA8 /* DictationLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC8F35F4BEF7779523B7323 /* DictationLiveActivity.swift */; };
+		77A0E34F6F21822919E99BD6 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40B5BB703496AB4DE6A3DD4 /* KeychainStore.swift */; };
 		78064B8884DEF292D059DACD /* Disegno.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B57C0E1B52BEB20E74C653F /* Disegno.swift */; };
 		785FD644CF0ABBB4C5B71EFD /* Disegno.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B57C0E1B52BEB20E74C653F /* Disegno.swift */; };
 		7AE15868C09DEC446AA8F018 /* LiveTranscriptStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92346DD44793FF6133012EB /* LiveTranscriptStore.swift */; };
@@ -75,6 +77,7 @@
 		BAF4CF35D1494B8C92F1DCCD /* ToggleDictationIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95A1A56F4B31CBD5EF94C4DE /* ToggleDictationIntent.swift */; };
 		BCABA4B3C0EED74B8E1B0806 /* SharedContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A094609470340B331D09D78 /* SharedContainer.swift */; };
 		BD9AD1178F3B6F47A9EAA812 /* FlowBridgeError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4096FE560985EB14367364 /* FlowBridgeError.swift */; };
+		C36F62DDDB14E38D7F68FD70 /* PaginaMicrofono.swift in Sources */ = {isa = PBXBuildFile; fileRef = 905ADA6F51647025CFF6E628 /* PaginaMicrofono.swift */; };
 		C3E950826C53F75339AE0DF8 /* FlowBridgeJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = 734D80C86D7A5ED5DD9A6F8F /* FlowBridgeJSON.swift */; };
 		C4BC239415ECB947594B2EFD /* Contesto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 479947A83A9B394DC24654B1 /* Contesto.swift */; };
 		C5C61CCF5ED78AA83507179B /* grana.png in Resources */ = {isa = PBXBuildFile; fileRef = FE35083CB5A676A647052035 /* grana.png */; };
@@ -82,16 +85,14 @@
 		CD2D4B9FEE7752AB9D0DE2EF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD6075A9DD9A8E21AD88055 /* SettingsView.swift */; };
 		DA0ADCE1B6A33E26B528AD06 /* Voci.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB8078F4BFDC513D0549FF9 /* Voci.swift */; };
 		DA5E5ED36F8BB2653202CD75 /* CloudEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5250059818D573A35AE0D37 /* CloudEngine.swift */; };
-		DB1A5281D0063CE1987040F1 /* ProvaMicrofono.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CDE66806B76BA474FAB89F /* ProvaMicrofono.swift */; };
 		DCE91C09FB09734B72B3ADA4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C3F5740251CFDF8DC6F6A766 /* Assets.xcassets */; };
+		E132B1188B3C926F4A44EB89 /* DettaturaTastiera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60B2F1095A56FA5E5EB205C7 /* DettaturaTastiera.swift */; };
 		E19D27A8A1F2C312D2B98F4A /* Archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6F6A34F1D4375C0CFD722857 /* Archivo.ttf */; };
 		E6D4FFBB36D53CF49FB78B71 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */; };
 		ECB758C464DCD06ACEED5574 /* Disegno.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B57C0E1B52BEB20E74C653F /* Disegno.swift */; };
 		F14EAAA151B0D675849E13DC /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D0D60186052031316FC4FF34 /* DMMono-Medium.ttf */; };
 		F50A90548C5BCCBE4E7D2B98 /* DictationActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AC1F7A2821AC69AFEBECAE7 /* DictationActivityAttributes.swift */; };
-		F67A3DF7DBEE5044E2D9DD4E /* AACEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C232E10B9EB2EBDCB28A8EF4 /* AACEncoder.swift */; };
 		FCCE86F5D249C8D0FABA1AAC /* Carta.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FECBAE3BF67F1163DEC827C /* Carta.swift */; };
-		FFCED7BBD62CC20341F5C0F1 /* Streaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC4FFD2B01A4C2D4BBDD641 /* Streaming.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -174,7 +175,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		00CDE66806B76BA474FAB89F /* ProvaMicrofono.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvaMicrofono.swift; sourceTree = "<group>"; };
 		00DB535FD420E969C6AE424C /* TranscriptRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptRecord.swift; sourceTree = "<group>"; };
 		011CCCC01EDEBC51F5573C15 /* ArchivioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivioView.swift; sourceTree = "<group>"; };
 		012730CA2C172FB3F3192A5C /* MicrophonePermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophonePermission.swift; sourceTree = "<group>"; };
@@ -191,6 +191,7 @@
 		399A0AEAA06EC3C5FC0410F2 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		403D15F4BD1691B3B264D76A /* VoceDiario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoceDiario.swift; sourceTree = "<group>"; };
 		479947A83A9B394DC24654B1 /* Contesto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Contesto.swift; sourceTree = "<group>"; };
+		492F6F0E9D9EF940A6A5E589 /* Streaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Streaming.swift; sourceTree = "<group>"; };
 		4AC1F7A2821AC69AFEBECAE7 /* DictationActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationActivityAttributes.swift; sourceTree = "<group>"; };
 		4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		52A6DA53B3AED992504F7365 /* Calendario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Calendario.swift; sourceTree = "<group>"; };
@@ -198,9 +199,9 @@
 		552C82DFCD347FD829C52C38 /* disegnini.svg */ = {isa = PBXFileReference; path = disegnini.svg; sourceTree = "<group>"; };
 		58C58B58F6E6B43E5BA3F25F /* FlowBridgeShared.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = FlowBridgeShared.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		5CB8078F4BFDC513D0549FF9 /* Voci.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voci.swift; sourceTree = "<group>"; };
+		60B2F1095A56FA5E5EB205C7 /* DettaturaTastiera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DettaturaTastiera.swift; sourceTree = "<group>"; };
 		64715A622B6B8DB9C2621BE5 /* FlowBridgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeCoordinator.swift; sourceTree = "<group>"; };
 		675BDFD16C278E4C6834CE04 /* AudioFileDurationReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFileDurationReader.swift; sourceTree = "<group>"; };
-		6B453C3F7687571D700196B5 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		6F6A34F1D4375C0CFD722857 /* Archivo.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Archivo.ttf; sourceTree = "<group>"; };
 		734D80C86D7A5ED5DD9A6F8F /* FlowBridgeJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeJSON.swift; sourceTree = "<group>"; };
 		748711B42A512CA9A05AA1AC /* FlowBridgeKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlowBridgeKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -209,18 +210,20 @@
 		8A88C5488798C0EBBF2DC392 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		8C3376497876B786552C9DAF /* FlowBridgeWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeWidgetsBundle.swift; sourceTree = "<group>"; };
 		8E2CDC041CB76CF9F712A7D5 /* OFL-Archivo.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Archivo.txt"; sourceTree = "<group>"; };
+		905ADA6F51647025CFF6E628 /* PaginaMicrofono.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaginaMicrofono.swift; sourceTree = "<group>"; };
 		95A1A56F4B31CBD5EF94C4DE /* ToggleDictationIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToggleDictationIntent.swift; sourceTree = "<group>"; };
 		9A4096FE560985EB14367364 /* FlowBridgeError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeError.swift; sourceTree = "<group>"; };
 		9B52FE05A02B1017887CA5BE /* Correzioni.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Correzioni.swift; sourceTree = "<group>"; };
 		9E93D38133852AE64AA05E20 /* CodaCorrezioni.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodaCorrezioni.swift; sourceTree = "<group>"; };
+		9FB43C2DBDC58599A390866E /* AACEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AACEncoder.swift; sourceTree = "<group>"; };
 		9FECBAE3BF67F1163DEC827C /* Carta.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Carta.swift; sourceTree = "<group>"; };
 		A0C88713ACFE8BA339690319 /* DictationIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationIntents.swift; sourceTree = "<group>"; };
 		A4F3893646B2BAD2F9718DC5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A8E02D0F174821DC9C6189BE /* FlowBridgeApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowBridgeApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A92346DD44793FF6133012EB /* LiveTranscriptStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTranscriptStore.swift; sourceTree = "<group>"; };
+		B40B5BB703496AB4DE6A3DD4 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		BDC8F35F4BEF7779523B7323 /* DictationLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationLiveActivity.swift; sourceTree = "<group>"; };
 		C11AE725B3ADE0516C84B25F /* QueuedAudioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuedAudioStore.swift; sourceTree = "<group>"; };
-		C232E10B9EB2EBDCB28A8EF4 /* AACEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AACEncoder.swift; sourceTree = "<group>"; };
 		C3F5740251CFDF8DC6F6A766 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C4462E4B94F0109DF4A1D7D6 /* ADTS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADTS.swift; sourceTree = "<group>"; };
 		C92AC93BA661C8358A14C9E6 /* DarwinNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarwinNotifier.swift; sourceTree = "<group>"; };
@@ -234,7 +237,6 @@
 		D9FCB7173B4C2474162C05C6 /* AudioSafetyBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSafetyBuffer.swift; sourceTree = "<group>"; };
 		D9FF73C8B5B764406DF50EF0 /* HapticPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticPlayer.swift; sourceTree = "<group>"; };
 		EA7CF10ABEEB3E9B75ACA0CF /* DictationCommandHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationCommandHub.swift; sourceTree = "<group>"; };
-		EAC4FFD2B01A4C2D4BBDD641 /* Streaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Streaming.swift; sourceTree = "<group>"; };
 		EBD0C50EEACC065BA71FDD60 /* Vestito.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vestito.swift; sourceTree = "<group>"; };
 		F66E0DAC1051FC60CF651C98 /* FlowBridgeHomeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridgeHomeWidget.swift; sourceTree = "<group>"; };
 		FCF98DF41D148D8A7BFDD142 /* DictationTextNormalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTextNormalizer.swift; sourceTree = "<group>"; };
@@ -344,8 +346,9 @@
 		ACF95AE3984D3EFF9D84D709 /* FlowBridgeKeyboard */ = {
 			isa = PBXGroup;
 			children = (
+				60B2F1095A56FA5E5EB205C7 /* DettaturaTastiera.swift */,
 				786B1AE80A62F3B8718B36D4 /* KeyboardViewController.swift */,
-				00CDE66806B76BA474FAB89F /* ProvaMicrofono.swift */,
+				905ADA6F51647025CFF6E628 /* PaginaMicrofono.swift */,
 				CCC0919C6BA4FBF984FD5BA7 /* Tastiera.swift */,
 			);
 			path = FlowBridgeKeyboard;
@@ -362,6 +365,7 @@
 		C07ED503AAE916086EA4C880 /* FlowBridgeShared */ = {
 			isa = PBXGroup;
 			children = (
+				9FB43C2DBDC58599A390866E /* AACEncoder.swift */,
 				C4462E4B94F0109DF4A1D7D6 /* ADTS.swift */,
 				D9FCB7173B4C2474162C05C6 /* AudioSafetyBuffer.swift */,
 				9E93D38133852AE64AA05E20 /* CodaCorrezioni.swift */,
@@ -374,10 +378,12 @@
 				CA149C0EF32FD199CF8FE8DD /* FlowBridgeConstants.swift */,
 				9A4096FE560985EB14367364 /* FlowBridgeError.swift */,
 				734D80C86D7A5ED5DD9A6F8F /* FlowBridgeJSON.swift */,
+				B40B5BB703496AB4DE6A3DD4 /* KeychainStore.swift */,
 				A92346DD44793FF6133012EB /* LiveTranscriptStore.swift */,
 				1486D85A361FEE64331127F6 /* PendingCommandStore.swift */,
 				C11AE725B3ADE0516C84B25F /* QueuedAudioStore.swift */,
 				0A094609470340B331D09D78 /* SharedContainer.swift */,
+				492F6F0E9D9EF940A6A5E589 /* Streaming.swift */,
 				D5649734D540433B6C860832 /* TranscriptHistoryStore.swift */,
 				00DB535FD420E969C6AE424C /* TranscriptRecord.swift */,
 				048BFA8FD28603AE6F27DE18 /* TranscriptStore.swift */,
@@ -398,7 +404,6 @@
 		FB683D9F39369F60F2398B66 /* FlowBridgeApp */ = {
 			isa = PBXGroup;
 			children = (
-				C232E10B9EB2EBDCB28A8EF4 /* AACEncoder.swift */,
 				4FC38FD292248ABAC08C9CE1 /* AppDelegate.swift */,
 				33426EFBE9D3EE966D18C8C3 /* Archivio.swift */,
 				011CCCC01EDEBC51F5573C15 /* ArchivioView.swift */,
@@ -411,11 +416,9 @@
 				1D3BEA99E7DB4AE0BE1A7340 /* FlowBridgeApp.swift */,
 				64715A622B6B8DB9C2621BE5 /* FlowBridgeCoordinator.swift */,
 				D9FF73C8B5B764406DF50EF0 /* HapticPlayer.swift */,
-				6B453C3F7687571D700196B5 /* KeychainStore.swift */,
 				012730CA2C172FB3F3192A5C /* MicrophonePermission.swift */,
 				75585582B711A04DA59F231A /* OnboardingView.swift */,
 				CBD6075A9DD9A8E21AD88055 /* SettingsView.swift */,
-				EAC4FFD2B01A4C2D4BBDD641 /* Streaming.swift */,
 				95A1A56F4B31CBD5EF94C4DE /* ToggleDictationIntent.swift */,
 				54DF5F13A34F23A11091A4D6 /* UnrecoveredDictationsView.swift */,
 				F7389E50228B4AB719940F24 /* Design */,
@@ -624,9 +627,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				B79EE505C26C31DA96FBA192 /* Carta.swift in Sources */,
+				E132B1188B3C926F4A44EB89 /* DettaturaTastiera.swift in Sources */,
 				ECB758C464DCD06ACEED5574 /* Disegno.swift in Sources */,
 				081FA5C1D34A98F5283614F9 /* KeyboardViewController.swift in Sources */,
-				DB1A5281D0063CE1987040F1 /* ProvaMicrofono.swift in Sources */,
+				C36F62DDDB14E38D7F68FD70 /* PaginaMicrofono.swift in Sources */,
 				19902B89764B3E62ED1941B9 /* Tastiera.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -635,6 +639,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2878578FEF3F506A64D13179 /* AACEncoder.swift in Sources */,
 				B248689A7E42D062CF4ACE28 /* ADTS.swift in Sources */,
 				A4A02AACCB81EE23CC7B56E5 /* AudioSafetyBuffer.swift in Sources */,
 				8EDDDF58CBC5A35E1BAE919F /* CodaCorrezioni.swift in Sources */,
@@ -647,10 +652,12 @@
 				2C47274F120E8031AF924D0F /* FlowBridgeConstants.swift in Sources */,
 				BD9AD1178F3B6F47A9EAA812 /* FlowBridgeError.swift in Sources */,
 				C3E950826C53F75339AE0DF8 /* FlowBridgeJSON.swift in Sources */,
+				77A0E34F6F21822919E99BD6 /* KeychainStore.swift in Sources */,
 				7AE15868C09DEC446AA8F018 /* LiveTranscriptStore.swift in Sources */,
 				95BE94A5859002168A2BA040 /* PendingCommandStore.swift in Sources */,
 				07C0BE46F639764371503D96 /* QueuedAudioStore.swift in Sources */,
 				BCABA4B3C0EED74B8E1B0806 /* SharedContainer.swift in Sources */,
+				5024C6069C6F684B95DEE9E6 /* Streaming.swift in Sources */,
 				09F4684AAA12F2FBAFB8DAD5 /* TranscriptHistoryStore.swift in Sources */,
 				05E5BFCE4048D77AED936ADA /* TranscriptRecord.swift in Sources */,
 				BA4B572DAC67E0A46383D35A /* TranscriptStore.swift in Sources */,
@@ -677,7 +684,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F67A3DF7DBEE5044E2D9DD4E /* AACEncoder.swift in Sources */,
 				E6D4FFBB36D53CF49FB78B71 /* AppDelegate.swift in Sources */,
 				9C89C7F198BE3CD8FAF78F73 /* Archivio.swift in Sources */,
 				402ACF1AC4F906ACCF82F564 /* ArchivioView.swift in Sources */,
@@ -692,11 +698,9 @@
 				0EB9CBD54D1AF6CAF867563D /* FlowBridgeApp.swift in Sources */,
 				52C34B7F588061303A75F48D /* FlowBridgeCoordinator.swift in Sources */,
 				23C517C51D5E249DD8879ADF /* HapticPlayer.swift in Sources */,
-				024C48C75778E2C5F7BCDFCC /* KeychainStore.swift in Sources */,
 				9730F393C5D17F05C266FB52 /* MicrophonePermission.swift in Sources */,
 				6DA5842AAD949471242CFE7D /* OnboardingView.swift in Sources */,
 				CD2D4B9FEE7752AB9D0DE2EF /* SettingsView.swift in Sources */,
-				FFCED7BBD62CC20341F5C0F1 /* Streaming.swift in Sources */,
 				BAF4CF35D1494B8C92F1DCCD /* ToggleDictationIntent.swift in Sources */,
 				98A207D93F6AA1AA5C53C449 /* UnrecoveredDictationsView.swift in Sources */,
 				8A165E172C388EBBE2A1B2BF /* Vestito.swift in Sources */,

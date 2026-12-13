@@ -3,8 +3,8 @@ import Foundation
 
 /// Una dettatura con AssemblyAI in streaming, host UE: l'audio parte mentre si
 /// parla, al rilascio si chiude la sessione e si prende il testo.
-/// Nata come copia di `DettaturaCloud/Streaming.swift` di FlowBridge per Mac; qui ha in piu'
-/// il testo mentre si parla e il contesto, che la' non ci sono.
+/// La usano l'app (tasto Azione) e la tastiera. Nata come copia di `DettaturaCloud/Streaming.swift`
+/// di FlowBridge per Mac; qui ha in piu' il testo mentre si parla e il contesto, che la' non ci sono.
 // scorciatoia: la chiave sta nel Keychain del telefono; con lo stack AWS diventa
 // un gettone temporaneo chiesto al server, come vuole decision-37.
 ///
@@ -80,6 +80,23 @@ public final class Streaming: @unchecked Sendable {
     }
 
     deinit { compito?.cancel(with: .normalClosure, reason: nil) }
+
+    /// Una dettatura col vocabolario e le riunioni di oggi, letti dalla cartella condivisa: i primi
+    /// 100 vanno come termini, gli altri nel contesto.
+    public static func perDettatura(chiave: String) -> Streaming {
+        let condivise = try? SharedContainer.userDefaults()
+        let parole = condivise?.stringArray(forKey: FlowBridgeConstants.paroleKey) ?? []
+        let termini = Set(termini(parole))
+        let contesto = Contesto.prompt(
+            riunioni: condivise?.stringArray(forKey: FlowBridgeConstants.contestoKey) ?? [],
+            parole: parole.filter { !termini.contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
+        return Streaming(chiave: chiave, termini: parole, contesto: contesto)
+    }
+
+    /// Il testo mentre si parla, se in Impostazioni non e' spento.
+    public static var testoMentreParli: Bool {
+        (try? SharedContainer.userDefaults())?.object(forKey: FlowBridgeConstants.testoMentreParliKey) as? Bool ?? true
+    }
 
     /// Apre la sessione senza aspettarla: la stretta di mano si fa mentre si parla.
     public func apri() {
