@@ -86,12 +86,17 @@ actor CloudEngine {
         )
 
         let engine: AVAudioEngine
-        if let riusato = pronto {
+        if mode == .dictation, let riusato = pronto {
             // Microfono pronto: sessione e motore sono gia' accesi, si cambia solo il tap.
             pronto = nil
             riusato.inputNode.removeTap(onBus: 0)
             engine = riusato
         } else {
+            // Una riunione vuole la sua sessione, esclusiva: quella pronta della dettatura si mescola
+            // con la musica e la registrerebbe.
+            pronto?.inputNode.removeTap(onBus: 0)
+            pronto?.stop()
+            pronto = nil
             try Self.apriSessione(mode)
             engine = AVAudioEngine()
         }
@@ -164,7 +169,10 @@ actor CloudEngine {
     func stopKeepingRecording() async throws -> URL {
         streaming?.annulla()
         streaming = nil
-        return try await closeRecording().fileURL
+        let (sessionID, fileURL) = try await closeRecording()
+        // Senza, la tastiera crederebbe la riunione ancora in corso per due ore.
+        try? LiveTranscriptStore().writeFinal(sessionID: sessionID, text: "")
+        return fileURL
     }
 
     func stopLiveTranscription(duration: TimeInterval) async throws -> TranscriptRecord {
@@ -179,7 +187,8 @@ actor CloudEngine {
             } else {
                 text = try await upload(fileURL: fileURL)
             }
-            liveStore.writeFinal(sessionID: sessionID, text: text)
+            // Il testo di una riunione non va alla tastiera: lo scriverebbe nel campo aperto.
+            liveStore.writeFinal(sessionID: sessionID, text: mode == .meeting ? "" : text)
             try? FileManager.default.removeItem(at: fileURL)
             return TranscriptRecord(
                 text: text,
@@ -191,9 +200,16 @@ actor CloudEngine {
             // Upload failed (offline, key revoked, provider down): the file
             // stays in the safety folder and waits in Settings for the user to
             // transcribe or discard it. Nothing is lost.
-            let motivo = (error as? FlowBridgeError) == .emptyTranscript ? "nessuna parola sentita" : "\(error)"
-            liveStore.writeError(sessionID: sessionID, sequence: Int.max,
-                                 message: "Dettatura non riuscita (\(motivo)): l'audio resta in Impostazioni")
+            if (error as? FlowBridgeError) == .emptyTranscript {
+                // Niente parole: niente da tenere.
+                try? FileManager.default.removeItem(at: fileURL)
+                liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "Nessuna parola sentita")
+            } else {
+                // Subito nella lista di Impostazioni, come dice il messaggio.
+                AudioSafetyBuffer.park(.init(url: fileURL, duration: duration))
+                liveStore.writeError(sessionID: sessionID, sequence: Int.max,
+                                     message: "Dettatura non riuscita (\(error)): l'audio resta in Impostazioni")
+            }
             throw FlowBridgeError.transcriptionFailed(error.localizedDescription)
         }
     }
@@ -244,6 +260,8 @@ actor CloudEngine {
         }
         safetyBuffer = nil
         recordingFileURL = nil
+        // Un avvio fallito non deve lasciare alla tastiera uno stato «in registrazione».
+        if let liveSessionID { try? LiveTranscriptStore().writeFinal(sessionID: liveSessionID, text: "") }
         liveSessionID = nil
     }
 

@@ -15,7 +15,8 @@ struct ContentView: View {
             .task(id: coordinator.historyRevision) {
                 entries = await coordinator.history?.all() ?? []
             }
-            .fullScreenCover(isPresented: .constant(coordinator.activeMode == .meeting)) {
+            // Anche una dettatura partita dentro l'app: li' l'isola non si vede, e «Ferma» c'e' solo qui.
+            .fullScreenCover(isPresented: .constant(coordinator.activeMode != nil)) {
                 RegistrandoView().environmentObject(coordinator)
             }
     }
@@ -190,7 +191,8 @@ struct RegistrandoView: View {
             Spacer()
             let secondi = coordinator.recordingElapsed ?? 0
             // Il sentiero si traccia in un minuto e ricomincia: si vede che registra.
-            DisegnoView(nome: "sentiero", progresso: secondi.truncatingRemainder(dividingBy: Self.giro) / Self.giro)
+            DisegnoView(nome: coordinator.activeMode == .dictation ? "nuvoletta" : "sentiero",
+                        progresso: secondi.truncatingRemainder(dividingBy: Self.giro) / Self.giro)
                 .frame(width: 200, height: 200)
                 .foregroundStyle(Carta.accento)
             VStack(spacing: Carta.Spazio.s3) {

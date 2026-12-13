@@ -129,7 +129,7 @@ actor Archivio {
 
     /// Le parole corrette dopo una dettatura, trovate dalla tastiera: il Mac le mette in memorie.jsonl.
     private func inviaCorrezioni(_ accesso: Accesso) async {
-        for (file, voce) in CodaCorrezioni.inAttesa() {
+        for (file, voce) in Coda.correzioni.inAttesa() {
             guard let corpo = try? JSONEncoder().encode(voce),
                   await metti("/voci/\(voce.id.uuidString.lowercased()).json", dati: corpo, accesso) else { return }
             try? FileManager.default.removeItem(at: file)

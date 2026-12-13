@@ -127,6 +127,9 @@ final class Tastiera: UIView {
 
     func vaiA(_ nuova: Pagina) {
         guard nuova != pagina else { return }
+        // Le altre dita sui tasti puntano alla pagina di prima: si chiudono senza scrivere, o al rilascio
+        // scriverebbero il tasto sbagliato (o uno che non c'e' piu').
+        pressioni.keys.forEach { concludi($0, scrivi: false) }
         pagina = nuova
         ricostruisci()
     }
@@ -422,7 +425,8 @@ final class Tastiera: UIView {
         }
         if azione == .nuvoletta {
             // Tenuta premuta, si detta finche' si tiene. Un tocco breve la lascia accesa: la spegne il prossimo.
-            if scrivi, Date().timeIntervalSince(p.inizio) >= attesaTieni { comandi?.nuvolettaLasciata() }
+            // Anche se iOS annulla il tocco: una dettatura tenuta non deve restare accesa da sola.
+            if Date().timeIntervalSince(p.inizio) >= attesaTieni { comandi?.nuvolettaLasciata() }
             return
         }
         if scrivi { esegui(azione, dalDito: true) }

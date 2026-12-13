@@ -132,7 +132,8 @@ final class FlowBridgeCoordinator: ObservableObject {
         try? await historyStore?.aggiorna(testo: testo, id: id)
         historyRevision += 1
         for coppia in imparate {
-            try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, call: "voce:\(id.uuidString)"))
+            let voce = VoceDiario(correzione: coppia, call: "voce:\(id.uuidString)")
+            try? Coda.correzioni.accoda(voce, nome: voce.id.uuidString)
         }
         if !imparate.isEmpty { await sincronizzaArchivio() }
     }
@@ -142,10 +143,20 @@ final class FlowBridgeCoordinator: ObservableObject {
     // scorciatoia: una riunione lunga che non finisce di salire in quei secondi riparte da capo alla
     // prossima apertura; se succede spesso, serve una URLSession in background.
     func sincronizzaArchivio() async {
+        await raccogliDettatureDellaTastiera()
         let compito = UIApplication.shared.beginBackgroundTask(withName: "archivio")
         defer { UIApplication.shared.endBackgroundTask(compito) }
         if let historyStore, await archivio.sincronizza(storia: historyStore) { historyRevision += 1 }
         riunioniInAttesa = Archivio.inAttesa()
+    }
+
+    /// Le dettature fatte dalla tastiera entrano nella cronologia, e da li' nell'archivio. Le aggiunge
+    /// solo l'app: la tastiera ha poca memoria per riscrivere il file intero.
+    private func raccogliDettatureDellaTastiera() async {
+        let coda = Coda<TranscriptRecord>.dettature.inAttesa()
+        guard let historyStore, !coda.isEmpty, (try? await historyStore.merge(coda.map(\.voce))) != nil else { return }
+        coda.forEach { try? FileManager.default.removeItem(at: $0.file) }
+        historyRevision += 1
     }
 
     /// Wires App Intents to this coordinator.
@@ -199,9 +210,9 @@ final class FlowBridgeCoordinator: ObservableObject {
             // Una riunione in corso non si ferma dal tasto Azione; un avvio a meta' e' gia' servito.
             return
         case .transcribing:
-            // Finishing the previous dictation (or recovering one). Starting
-            // now would overwrite that work's state mid-flight.
-            throw FlowBridgeError.dictationBusy
+            // La dettatura di prima sta finendo: la pressione si ignora. Un errore qui farebbe chiedere
+            // a iOS di continuare in FlowBridge, cioe' aprirebbe l'app per niente.
+            return
         case .idle, .ready, .failed:
             break
         }
@@ -270,7 +281,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             await toggleRecording()
             comandoCreato = nil
         case .stopRecording:
-            await stopIfRecording()
+            if activeMode != .meeting { await stopIfRecording() }
         case .transcribeQueuedAudio:
             await processQueuedAudioIfNeeded()
         }
@@ -278,6 +289,8 @@ final class FlowBridgeCoordinator: ObservableObject {
 
     /// Action Button, intents and the keyboard: start or stop a dictation.
     func toggleRecording() async {
+        // La tastiera e le scorciatoie dettano: una riunione in corso si ferma solo dal suo «Ferma».
+        guard activeMode != .meeting else { return }
         await toggle(.dictation)
     }
 
@@ -425,6 +438,8 @@ final class FlowBridgeCoordinator: ObservableObject {
             HapticPlayer.transcriptReady()
             UIAccessibility.post(notification: .announcement, argument: "Trascrizione pronta")
         } catch {
+            microfonoProntoTask?.cancel()
+            await transcriber.spegniIlMicrofono()
             activityController.finish(transcriptPreview: "", startedAt: recordingStartedAt, failed: true)
             fail(error)
         }
@@ -444,7 +459,8 @@ final class FlowBridgeCoordinator: ObservableObject {
         microfonoProntoTask?.cancel()
         microfonoProntoTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(FlowBridgeConstants.microfonoProntoSecondi))
-            guard !Task.isCancelled, let self, self.state.isSettled else { return }
+            // Anche se l'app sta trascrivendo altro: una dettatura nuova avrebbe gia' annullato l'attesa.
+            guard !Task.isCancelled, let self else { return }
             self.activityController.chiudiPronta()
             await self.transcriber.spegniIlMicrofono()
         }

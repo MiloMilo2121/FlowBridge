@@ -18,12 +18,15 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
     private static let campioniAlSecondo = 16_000.0
     private static let testoRete = "l'audio resta in FlowBridge › Impostazioni"
     private static let ultimaSessioneKey = "tastieraUltimaDettatura"
+    /// Le dettature ancora vive in questo processo: una sessione che sta finendo non e' «rimasta».
+    private static var vive = Set<UUID>()
 
     /// Se iOS sospende la tastiera mentre una sua dettatura si chiude, l'istantanea resta «in
     /// registrazione» e nessuno la chiude: la nuvoletta resterebbe blu e il tocco andrebbe all'app.
     /// La chiude la prossima tastiera, con un finale vuoto (il testo, se c'e', e' in cronologia).
     static func chiudiRimasta() {
         guard let ultima = LiveTranscriptStore.latest(), ultima.isRecording, !ultima.isFinal,
+              !vive.contains(ultima.sessionID),
               (try? SharedContainer.userDefaults())?.string(forKey: ultimaSessioneKey) == ultima.sessionID.uuidString
         else { return }
         (try? LiveTranscriptStore())?.writeFinal(sessionID: ultima.sessionID, text: "")
@@ -36,6 +39,7 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
     private let istantanee: LiveTranscriptStore
     private let codificatore: AACEncoder?
     private let sicurezza: AudioSafetyBuffer?
+    private let cartellaSicurezza: URL?
     /// I lavori sul file di sicurezza, uno dopo l'altro e nell'ordine dell'audio.
     private var codifica: Task<Void, Never>?
     private var scadenza: Task<Void, Never>?
@@ -43,13 +47,14 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
     private var fermando = false
     private var conclusa = false
     private let ripiego: () -> Void
-    private let fine: () -> Void
+    private let fine: (String?) -> Void
 
     /// nil senza la chiave della dettatura: allora detta l'app.
     /// - Parameters:
     ///   - ripiego: il microfono non si apre nella tastiera; si passa all'app.
-    ///   - fine: la dettatura e' chiusa, il testo o l'errore sono gia' scritti.
-    init?(in contenitore: UIView, ripiego: @escaping () -> Void, fine: @escaping () -> Void) {
+    ///   - fine: la dettatura e' chiusa, il testo o l'errore sono gia' scritti; il messaggio, se c'e',
+    ///     va mostrato a chi detta.
+    init?(in contenitore: UIView, ripiego: @escaping () -> Void, fine: @escaping (String?) -> Void) {
         guard let chiave = KeychainStore.load(.dictation), let istantanee = try? LiveTranscriptStore() else {
             return nil
         }
@@ -61,9 +66,11 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
            let codificatore = try? AACEncoder(sampleRate: Self.campioniAlSecondo) {
             self.codificatore = codificatore
             sicurezza = AudioSafetyBuffer(directory: cartella)
+            cartellaSicurezza = cartella
         } else {
             codificatore = nil
             sicurezza = nil
+            cartellaSicurezza = nil
         }
         let impostazioni = WKWebViewConfiguration()
         impostazioni.allowsInlineMediaPlayback = true
@@ -75,9 +82,7 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
         streaming.scriviParziali(in: istantanee, sessione: sessione)
         // La stretta di mano col motore si fa mentre la pagina apre il microfono.
         streaming.apri()
-        try? istantanee.write(LiveTranscriptSnapshot(
-            sessionID: sessione, sequence: 1, text: "", previewText: "", isRecording: true, isFinal: false))
-        (try? SharedContainer.userDefaults())?.set(sessione.uuidString, forKey: Self.ultimaSessioneKey)
+        Self.vive.insert(sessione)
         if let sicurezza { inCoda { try? await sicurezza.begin(sessionID: sessione) } }
 
         impostazioni.userContentController.add(self, name: PaginaMicrofono.canale)
@@ -88,7 +93,7 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
         scadenza = Task { [weak self] in
             try? await Task.sleep(for: Self.attesaMicrofono)
             guard !Task.isCancelled, let self, !self.aperto else { return }
-            self.rinuncia()
+            self.rinuncia(motivo: "la pagina non ha risposto")
         }
     }
 
@@ -117,7 +122,12 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
             let campioni = dati.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32_768 } }
             inCoda { try? await sicurezza.append(await codificatore.encode(campioni)) }
         case "pronto":
+            // Solo ora la nuvoletta si accende: prima il microfono non sente, e le parole andrebbero perse.
             aperto = true
+            try? istantanee.write(LiveTranscriptSnapshot(
+                sessionID: sessione, sequence: 1, text: "", previewText: "", isRecording: true, isFinal: false))
+            (try? SharedContainer.userDefaults())?.set(sessione.uuidString, forKey: Self.ultimaSessioneKey)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             scadenza?.cancel()
             scadenza = Task { [weak self] in
                 try? await Task.sleep(for: Self.durataMassima)
@@ -128,7 +138,7 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
         case "fermo":
             concludi()
         case "errore":
-            rinuncia()
+            rinuncia(motivo: corpo["testo"] as? String ?? "errore della pagina")
         default:
             break
         }
@@ -149,18 +159,27 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
         }
     }
 
-    /// Il microfono non si e' aperto nella tastiera: niente audio, niente testo. Se il dito e' ancora
-    /// sul tasto, o la dettatura e' accesa, la fa l'app.
-    private func rinuncia() {
+    /// Il microfono non si e' aperto nella tastiera: niente audio, niente testo, e nessuna istantanea da
+    /// chiudere (la prima si scrive a microfono aperto). Se la dettatura e' ancora voluta la fa l'app;
+    /// se chi detta ha gia' lasciato il tasto, almeno sa perche' non e' successo niente.
+    private func rinuncia(motivo: String) {
         guard !conclusa else { return }
         conclusa = true
         streaming.annulla()
         chiudiPagina()
         if let sicurezza { inCoda { await sicurezza.completeAndRemove() } }
-        istantanee.writeFinal(sessionID: sessione, text: "")
-        fine()
-        if !fermando { ripiego() }
+        Self.vive.remove(sessione)
+        if fermando {
+            fine("Il microfono non si è aperto: \(motivo)")
+        } else {
+            fine(nil)
+            ripiego()
+        }
     }
+
+    /// Un'altra dettatura (dell'app, o della tastiera ricreata) ha preso il posto di questa nelle
+    /// istantanee: i suoi messaggi non vanno sovrascritti con la fine di questa.
+    private var mia: Bool { istantanee.latest()?.sessionID == sessione }
 
     private func concludi() {
         guard !conclusa else { return }
@@ -171,30 +190,38 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
             chiudiPagina()
             let testo = (try? esito.get()).map(DictationTextNormalizer.normalize) ?? ""
             if case .failure(let errore) = esito {
-                if let codificatore, let sicurezza {
+                if let codificatore, let sicurezza, let cartellaSicurezza {
+                    let durata = Date().timeIntervalSince(inizio)
+                    let file = AudioSafetyBuffer.fileURL(for: sessione, in: cartellaSicurezza)
                     inCoda {
                         try? await sicurezza.append(await codificatore.encode([], endOfStream: true))
                         await sicurezza.closeKeepingFile()
+                        // Subito nella lista di Impostazioni, come dice il messaggio.
+                        AudioSafetyBuffer.park(.init(url: file, duration: durata))
                     }
                 }
-                istantanee.writeError(sessionID: sessione, sequence: Int.max,
-                                      message: "Dettatura non riuscita (\(errore)): \(Self.testoRete)")
+                if mia {
+                    istantanee.writeError(sessionID: sessione, sequence: Int.max,
+                                          message: "Dettatura non riuscita (\(errore)): \(Self.testoRete)")
+                }
             } else {
                 if let sicurezza { inCoda { await sicurezza.completeAndRemove() } }
                 if testo.isEmpty {
-                    istantanee.writeError(sessionID: sessione, sequence: Int.max, message: "Nessuna parola sentita")
+                    if mia { istantanee.writeError(sessionID: sessione, sequence: Int.max, message: "Nessuna parola sentita") }
                 } else {
-                    // Prima la cronologia, poi il testo al campo: l'osservazione delle correzioni la cerca.
+                    // Prima l'ultima trascrizione, poi il testo al campo: l'osservazione delle correzioni la
+                    // cerca li'. La cronologia la aggiorna l'app, dalla coda.
                     let record = TranscriptRecord(
                         text: testo, language: Locale.current.language.languageCode?.identifier ?? "und",
                         audioDuration: Date().timeIntervalSince(inizio), source: .microphone)
                     try? TranscriptStore().save(record)
-                    try? await TranscriptHistoryStore().add(record)
-                    istantanee.writeFinal(sessionID: sessione, text: testo)
+                    try? Coda.dettature.accoda(record, nome: record.id.uuidString)
+                    if mia { istantanee.writeFinal(sessionID: sessione, text: testo) }
                 }
             }
             await codifica?.value
-            fine()
+            Self.vive.remove(sessione)
+            fine(nil)
         }
     }
 

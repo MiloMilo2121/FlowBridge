@@ -40,7 +40,8 @@ final class DictationActivityController {
     func start(sessionID: UUID, startedAt: Date, isMeeting: Bool) -> Bool {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
         chiudiOrfane()
-        if !isMeeting, let riusata = pronta {
+        // Se l'ha tolta chi usa il telefono, aggiornarla non mostra niente: se ne apre una nuova.
+        if !isMeeting, let riusata = pronta, riusata.activityState == .active {
             pronta = nil
             activity = riusata
             update(phase: .recording, transcriptPreview: "", startedAt: startedAt)

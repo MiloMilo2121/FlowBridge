@@ -27,7 +27,9 @@ enum PaginaMicrofono {
           for (let i = 0; i < n; i++) {
             const a = Math.round(i * passo), b = Math.round((i + 1) * passo);
             let s = 0; for (let j = a; j < b; j++) s += d[j];
-            pcm[i] = Math.max(-32768, Math.min(32767, s / (b - a) * 32767));
+            // Sotto i 16 kHz (cuffie Bluetooth) un passo puo' non contenere campioni: si ripete il vicino.
+            const v = b > a ? s / (b - a) : d[Math.min(a, d.length - 1)];
+            pcm[i] = Math.max(-32768, Math.min(32767, v * 32767));
           }
           coda = d.slice(Math.round(n * passo));
           dici({ tipo: "pcm", dati: btoa(String.fromCharCode(...new Uint8Array(pcm.buffer))) });
