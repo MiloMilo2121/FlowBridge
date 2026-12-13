@@ -119,16 +119,8 @@ actor CloudEngine {
 
         // The session opens while the user speaks: the handshake costs nothing at release.
         let live = mode == .dictation ? KeychainStore.load(.dictation).map(Streaming.perDettatura) : nil
-        if Streaming.testoMentreParli {
-            // Le parole compaiono mentre si parla: nell'isola e nel campo, dalla tastiera.
-            live?.alParziale = { testo, numero in
-                let testo = DictationTextNormalizer.parziale(testo)
-                guard !testo.isEmpty else { return }
-                try? liveStore.write(LiveTranscriptSnapshot(
-                    sessionID: sessionID, sequence: numero + 1, text: testo,
-                    previewText: "", isRecording: true, isFinal: false))
-            }
-        }
+        // Le parole compaiono mentre si parla: nell'isola e nel campo, dalla tastiera.
+        live?.scriviParziali(in: liveStore, sessione: sessionID)
         let resampler = try live.map { _ in try PCM16Resampler(from: format) }
         live?.apri()
         streaming = live

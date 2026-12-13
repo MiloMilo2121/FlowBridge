@@ -92,7 +92,8 @@ private struct Tempo: View {
             // Pronta non ha un tempo: un pallino discreto dice che il microfono e' acceso.
             Circle().fill(inchiostroIsola.opacity(0.5)).frame(width: 6, height: 6)
         } else {
-            Text(stato.startedAt, style: .relative).opacity(0.7)
+            // L'ora d'inizio, ferma: un tempo che scorre a dettatura finita sembrava una registrazione infinita.
+            Text(stato.startedAt, style: .time).opacity(0.7)
         }
     }
 }

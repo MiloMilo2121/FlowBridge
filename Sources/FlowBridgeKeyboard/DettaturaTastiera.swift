@@ -17,6 +17,17 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
     private static let fineEntro: TimeInterval = 10
     private static let campioniAlSecondo = 16_000.0
     private static let testoRete = "l'audio resta in FlowBridge › Impostazioni"
+    private static let ultimaSessioneKey = "tastieraUltimaDettatura"
+
+    /// Se iOS sospende la tastiera mentre una sua dettatura si chiude, l'istantanea resta «in
+    /// registrazione» e nessuno la chiude: la nuvoletta resterebbe blu e il tocco andrebbe all'app.
+    /// La chiude la prossima tastiera, con un finale vuoto (il testo, se c'e', e' in cronologia).
+    static func chiudiRimasta() {
+        guard let ultima = LiveTranscriptStore.latest(), ultima.isRecording, !ultima.isFinal,
+              (try? SharedContainer.userDefaults())?.string(forKey: ultimaSessioneKey) == ultima.sessionID.uuidString
+        else { return }
+        (try? LiveTranscriptStore())?.writeFinal(sessionID: ultima.sessionID, text: "")
+    }
 
     private let sessione = UUID()
     private let inizio = Date()
@@ -61,19 +72,12 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
         super.init()
 
         let sessione = sessione
-        if Streaming.testoMentreParli {
-            streaming.alParziale = { testo, numero in
-                let testo = DictationTextNormalizer.parziale(testo)
-                guard !testo.isEmpty else { return }
-                try? istantanee.write(LiveTranscriptSnapshot(
-                    sessionID: sessione, sequence: numero + 1, text: testo,
-                    previewText: "", isRecording: true, isFinal: false))
-            }
-        }
+        streaming.scriviParziali(in: istantanee, sessione: sessione)
         // La stretta di mano col motore si fa mentre la pagina apre il microfono.
         streaming.apri()
         try? istantanee.write(LiveTranscriptSnapshot(
             sessionID: sessione, sequence: 1, text: "", previewText: "", isRecording: true, isFinal: false))
+        (try? SharedContainer.userDefaults())?.set(sessione.uuidString, forKey: Self.ultimaSessioneKey)
         if let sicurezza { inCoda { try? await sicurezza.begin(sessionID: sessione) } }
 
         impostazioni.userContentController.add(self, name: PaginaMicrofono.canale)

@@ -93,9 +93,18 @@ public final class Streaming: @unchecked Sendable {
         return Streaming(chiave: chiave, termini: parole, contesto: contesto)
     }
 
-    /// Il testo mentre si parla, se in Impostazioni non e' spento.
-    public static var testoMentreParli: Bool {
-        (try? SharedContainer.userDefaults())?.object(forKey: FlowBridgeConstants.testoMentreParliKey) as? Bool ?? true
+    /// Il testo mentre si parla va nelle istantanee condivise, da cui lo prendono la tastiera e
+    /// l'isola; niente se in Impostazioni e' spento. Da chiamare prima di `apri()`.
+    public func scriviParziali(in istantanee: LiveTranscriptStore, sessione: UUID) {
+        guard (try? SharedContainer.userDefaults())?.object(forKey: FlowBridgeConstants.testoMentreParliKey) as? Bool ?? true
+        else { return }
+        alParziale = { testo, numero in
+            let testo = DictationTextNormalizer.parziale(testo)
+            guard !testo.isEmpty else { return }
+            try? istantanee.write(LiveTranscriptSnapshot(
+                sessionID: sessione, sequence: numero + 1, text: testo,
+                previewText: "", isRecording: true, isFinal: false))
+        }
     }
 
     /// Apre la sessione senza aspettarla: la stretta di mano si fa mentre si parla.

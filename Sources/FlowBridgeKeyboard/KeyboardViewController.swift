@@ -214,6 +214,8 @@ final class KeyboardViewController: UIInputViewController {
     private func detta() {
         guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
         if let dettatura { return dettatura.ferma() }
+        DettaturaTastiera.chiudiRimasta()
+        aggiornaBarra()
         guard !tastiera.ascolto, let nuova = DettaturaTastiera(
             in: view,
             ripiego: { [weak self] in self?.dettaConLApp() },

@@ -1,6 +1,6 @@
 import FlowBridgeShared
 import SwiftUI
-import Security
+import ActivityKit
 import UIKit
 import os
 
@@ -79,6 +79,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     }
 
     func bootstrap() async {
+        activityController.chiudiOrfane()
         // Dalla versione con la dettatura nella tastiera: chiavi e vocabolario stanno dove la tastiera li legge.
         KeychainStore.condividi()
         if let condivise = try? SharedContainer.userDefaults(), condivise.stringArray(forKey: FlowBridgeConstants.paroleKey) == nil {
@@ -111,13 +112,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// testo sul telefono vero senza toccarlo.
     private func autoprova(_ secondi: Double) async {
         func dici(_ riga: String) { FileHandle.standardError.write(Data("AUTOPROVA \(riga)\n".utf8)) }
-        let condivisa = SecItemCopyMatching([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: FlowBridgeConstants.cloudKeychainService,
-            kSecAttrAccount as String: KeychainStore.Key.dictation.rawValue,
-            kSecAttrAccessGroup as String: FlowBridgeConstants.appGroupIdentifier,
-        ] as CFDictionary, nil) == errSecSuccess
-        dici("chiave della dettatura nel portachiavi condiviso: \(condivisa)")
+        dici("attività in tempo reale aperte: \(Activity<DictationActivityAttributes>.activities.count)")
         await toggleRecording()
         dici("avviata: stato \(state), \(statusMessage ?? "")")
         try? await Task.sleep(for: .seconds(secondi))
@@ -616,7 +611,10 @@ final class FlowBridgeCoordinator: ObservableObject {
         case .starting:
             // Il dito ha lasciato il tasto prima che il microfono fosse acceso: si ferma appena parte.
             fermaAppenaParte = true
-        case .idle, .ready, .failed, .transcribing:
+        case .idle, .ready, .failed:
+            // «Ferma» sull'attivita' di un'app morta mentre registrava: qui non c'e' niente da fermare.
+            activityController.chiudiOrfane()
+        case .transcribing:
             break
         }
     }
