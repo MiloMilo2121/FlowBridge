@@ -25,6 +25,8 @@ actor CloudEngine {
     private var liveSessionID: UUID?
     private var mode = Mode.meeting
     private var streaming: Streaming?
+    /// La frequenza del microfono all'inizio: file e codificatore sono fatti per quella.
+    private var frequenza: Double = 0
     private nonisolated let sampleAccumulator = CloudSampleAccumulator()
     nonisolated var microphoneLevel: Float { sampleAccumulator.level() }
 
@@ -86,7 +88,8 @@ actor CloudEngine {
         )
 
         let engine: AVAudioEngine
-        if mode == .dictation, let riusato = pronto {
+        // Uno pronto ma fermo (una telefonata l'ha spento) non si riusa: la sessione va riaperta.
+        if mode == .dictation, let riusato = pronto, riusato.isRunning {
             // Microfono pronto: sessione e motore sono gia' accesi, si cambia solo il tap.
             pronto = nil
             riusato.inputNode.removeTap(onBus: 0)
@@ -102,6 +105,7 @@ actor CloudEngine {
         }
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        frequenza = format.sampleRate
 
         let directory = try AudioSafetyBuffer.defaultDirectory()
         let encoder = try AACEncoder(sampleRate: format.sampleRate)
@@ -160,9 +164,30 @@ actor CloudEngine {
                                     options: [.allowBluetoothHFP, .mixWithOthers, .defaultToSpeaker])
         } else {
             // .spokenAudio e .duckOthers valgono per la riproduzione: sul telefono vero danno OSStatus -50.
-            try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+            // Niente Bluetooth: la riunione la sente il telefono sul tavolo, e le AirPods che si collegano a
+            // meta' non devono cambiare il microfono.
+            try session.setCategory(.record, mode: .default, options: [])
         }
         try session.setActive(true, options: [])
+    }
+
+    /// Dopo una telefonata, Siri o una sveglia il motore e' fermo: riparte nella stessa registrazione,
+    /// con un vuoto per il tempo dell'interruzione. False se non si puo', per esempio perche' il
+    /// microfono e' cambiato e il file e' fatto per un'altra frequenza.
+    func riprendi() -> Bool {
+        guard let audioEngine, audioEngine.inputNode.outputFormat(forBus: 0).sampleRate == frequenza else {
+            return false
+        }
+        guard !audioEngine.isRunning else { return true }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            audioEngine.prepare()
+            try audioEngine.start()
+            return true
+        } catch {
+            Self.log.error("ripresa dopo l'interruzione non riuscita: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     /// Ferma e chiude il file senza trascriverlo: la riunione va alla pipeline del Mac.

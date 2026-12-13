@@ -1,3 +1,4 @@
+import AVFoundation
 import FlowBridgeShared
 import SwiftUI
 import ActivityKit
@@ -49,6 +50,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     private var elapsedTask: Task<Void, Never>?
     private var maxDurationTask: Task<Void, Never>?
     private var commandObserver: DarwinNotificationObserver?
+    private var interruzioni: [NSObjectProtocol] = []
     private var liveSnapshotObserver: DarwinNotificationObserver?
     private var lastActivityPreview = ""
     private var lastActivityPushAt = Date.distantPast
@@ -71,6 +73,34 @@ final class FlowBridgeCoordinator: ObservableObject {
         // dictating. `AppDelegate` touches `.shared` at launch so this runs
         // before any intent can.
         registerCommandHub()
+        osservaInterruzioni()
+    }
+
+    /// Una telefonata, Siri o una sveglia fermano il microfono senza dirlo: alla fine si riparte nella
+    /// stessa registrazione. Un microfono che cambia (le AirPods che si collegano) ferma il motore: la
+    /// riunione riparte col microfono del telefono, la dettatura si chiude con quello che ha.
+    private func osservaInterruzioni() {
+        let centro = NotificationCenter.default
+        interruzioni = [
+            centro.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { nota in
+                let tipo = (nota.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+                guard tipo == .ended else { return }
+                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione(cambioMicrofono: false) }
+            },
+            centro.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { _ in
+                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione(cambioMicrofono: true) }
+            },
+        ]
+    }
+
+    private func riprendiDopoInterruzione(cambioMicrofono: Bool) async {
+        guard case .recording = state else { return }
+        if activeMode == .dictation, cambioMicrofono { return await stopRecordingAndTranscribe() }
+        guard !(await transcriber.riprendi()) else { return }
+        // Non si riparte: si chiude con quello che c'e', invece di mostrare «Registro» a microfono spento.
+        await stopRecordingAndTranscribe()
+        statusMessage = "La registrazione si è fermata per un'interruzione: la parte fatta è salva"
     }
 
     deinit {
