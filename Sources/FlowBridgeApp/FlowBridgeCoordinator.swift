@@ -77,8 +77,8 @@ final class FlowBridgeCoordinator: ObservableObject {
     }
 
     /// Una telefonata, Siri o una sveglia fermano il microfono senza dirlo: alla fine si riparte nella
-    /// stessa registrazione. Un microfono che cambia (le AirPods che si collegano) ferma il motore: la
-    /// riunione riparte col microfono del telefono, la dettatura si chiude con quello che ha.
+    /// stessa registrazione. Lo stesso dopo un cambio della configurazione audio; se il microfono e'
+    /// cambiato davvero (le AirPods in una dettatura), si chiude con quello che c'e'.
     private func osservaInterruzioni() {
         let centro = NotificationCenter.default
         interruzioni = [
@@ -86,17 +86,16 @@ final class FlowBridgeCoordinator: ObservableObject {
                 let tipo = (nota.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
                     .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
                 guard tipo == .ended else { return }
-                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione(cambioMicrofono: false) }
+                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione() }
             },
             centro.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { _ in
-                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione(cambioMicrofono: true) }
+                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione() }
             },
         ]
     }
 
-    private func riprendiDopoInterruzione(cambioMicrofono: Bool) async {
+    private func riprendiDopoInterruzione() async {
         guard case .recording = state else { return }
-        if activeMode == .dictation, cambioMicrofono { return await stopRecordingAndTranscribe() }
         guard !(await transcriber.riprendi()) else { return }
         // Non si riparte: si chiude con quello che c'e', invece di mostrare «Registro» a microfono spento.
         await stopRecordingAndTranscribe()
@@ -112,8 +111,11 @@ final class FlowBridgeCoordinator: ObservableObject {
         activityController.chiudiOrfane()
         // Dalla versione con la dettatura nella tastiera: chiavi e vocabolario stanno dove la tastiera li legge.
         KeychainStore.condividi()
-        if let condivise = try? SharedContainer.userDefaults(), condivise.stringArray(forKey: FlowBridgeConstants.paroleKey) == nil {
-            condivise.set(UserDefaults.standard.stringArray(forKey: FlowBridgeConstants.paroleKey), forKey: FlowBridgeConstants.paroleKey)
+        if let condivise = try? SharedContainer.userDefaults() {
+            for chiave in [FlowBridgeConstants.paroleKey, FlowBridgeConstants.testoMentreParliKey]
+            where condivise.object(forKey: chiave) == nil {
+                condivise.set(UserDefaults.standard.object(forKey: chiave), forKey: chiave)
+            }
         }
         transcriptStore = try? TranscriptStore()
         historyStore = try? TranscriptHistoryStore()
@@ -245,6 +247,15 @@ final class FlowBridgeCoordinator: ObservableObject {
             return
         case .idle, .ready, .failed:
             break
+        }
+        // La tastiera sta dettando: la pressione la ferma, come la seconda pressione ferma una dettatura
+        // dell'app. Una seconda dettatura in parallelo scriverebbe il testo due volte.
+        if let ultima = LiveTranscriptStore.latest(), ultima.isRecording, !ultima.isFinal,
+           Date().timeIntervalSince(ultima.updatedAt) < FlowBridgeConstants.dettaturaTastieraMassimaSecondi,
+           (try? SharedContainer.userDefaults())?.string(forKey: FlowBridgeConstants.ultimaDettaturaTastieraKey)
+               == ultima.sessionID.uuidString {
+            DarwinNotifier.post(FlowBridgeConstants.fermaTastieraDarwinName)
+            return
         }
         guard MicrophonePermission.isGranted else {
             throw FlowBridgeError.microphonePermissionDenied

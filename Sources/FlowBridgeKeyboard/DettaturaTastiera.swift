@@ -11,13 +11,13 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
     /// Oltre, il microfono non si e' aperto: ci pensa l'app.
     private static let attesaMicrofono: Duration = .seconds(4)
     /// Una dettatura dimenticata accesa si chiude da sola.
-    private static let durataMassima: Duration = .seconds(10 * 60)
+    private static let durataMassima: Duration = .seconds(FlowBridgeConstants.dettaturaTastieraMassimaSecondi)
     /// Se la pagina non conferma lo stop, la dettatura si chiude lo stesso.
     private static let attesaFermo: Duration = .seconds(1)
     private static let fineEntro: TimeInterval = 10
     private static let campioniAlSecondo = 16_000.0
     private static let testoRete = "l'audio resta in FlowBridge › Impostazioni"
-    private static let ultimaSessioneKey = "tastieraUltimaDettatura"
+    private static let ultimaSessioneKey = FlowBridgeConstants.ultimaDettaturaTastieraKey
     /// Le dettature ancora vive in questo processo: una sessione che sta finendo non e' «rimasta».
     private static var vive = Set<UUID>()
 
@@ -204,20 +204,23 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
                     istantanee.writeError(sessionID: sessione, sequence: Int.max,
                                           message: "Dettatura non riuscita (\(errore)): \(Self.testoRete)")
                 }
-            } else {
+            } else if testo.isEmpty {
+                // Niente parole: niente da tenere.
                 if let sicurezza { inCoda { await sicurezza.completeAndRemove() } }
-                if testo.isEmpty {
-                    if mia { istantanee.writeError(sessionID: sessione, sequence: Int.max, message: "Nessuna parola sentita") }
-                } else {
-                    // Prima l'ultima trascrizione, poi il testo al campo: l'osservazione delle correzioni la
-                    // cerca li'. La cronologia la aggiorna l'app, dalla coda.
-                    let record = TranscriptRecord(
-                        text: testo, language: Locale.current.language.languageCode?.identifier ?? "und",
-                        audioDuration: Date().timeIntervalSince(inizio), source: .microphone)
-                    try? TranscriptStore().save(record)
-                    try? Coda.dettature.accoda(record, nome: record.id.uuidString)
-                    if mia { istantanee.writeFinal(sessionID: sessione, text: testo) }
+                if mia { istantanee.writeError(sessionID: sessione, sequence: Int.max, message: "Nessuna parola sentita") }
+            } else {
+                // Prima l'ultima trascrizione, poi il testo al campo: l'osservazione delle correzioni la
+                // cerca li'. La cronologia la aggiorna l'app, dalla coda.
+                let record = TranscriptRecord(
+                    text: testo, language: Locale.current.language.languageCode?.identifier ?? "und",
+                    audioDuration: Date().timeIntervalSince(inizio), source: .microphone)
+                try? TranscriptStore().save(record)
+                let inSalvo = (try? Coda.dettature.accoda(record, nome: record.id.uuidString)) != nil
+                // L'audio si toglie solo con il testo in salvo; se no resta in Impostazioni.
+                if let sicurezza {
+                    inCoda { inSalvo ? await sicurezza.completeAndRemove() : await sicurezza.closeKeepingFile() }
                 }
+                if mia { istantanee.writeFinal(sessionID: sessione, text: testo) }
             }
             await codifica?.value
             Self.vive.remove(sessione)

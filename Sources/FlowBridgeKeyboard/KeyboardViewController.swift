@@ -36,6 +36,7 @@ final class KeyboardViewController: UIInputViewController {
     private var dettatura: DettaturaTastiera?
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
+    private var fermaObserver: DarwinNotificationObserver?
     private var lastInsertedText = ""
     private var lastSessionID: UUID?
     private var lastSequence = 0
@@ -298,6 +299,10 @@ final class KeyboardViewController: UIInputViewController {
                 self?.applyLiveSnapshotIfNeeded()
             }
         }
+        // Il tasto Azione premuto mentre la tastiera detta: la ferma, come la nuvoletta.
+        fermaObserver = DarwinNotificationObserver(name: FlowBridgeConstants.fermaTastieraDarwinName) { [weak self] in
+            MainActor.assumeIsolated { self?.dettatura?.ferma() }
+        }
 
         liveTimer?.invalidate()
         liveTimer = Timer.scheduledTimer(
@@ -312,6 +317,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func stopLiveUpdates() {
         darwinObserver = nil
+        fermaObserver = nil
         liveTimer?.invalidate()
         liveTimer = nil
     }
