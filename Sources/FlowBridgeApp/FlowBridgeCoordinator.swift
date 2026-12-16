@@ -138,6 +138,9 @@ final class FlowBridgeCoordinator: ObservableObject {
         #endif
     }
 
+    /// Quanto si aspetta la tastiera che conferma lo stop (il Darwin arriva in pochi millisecondi).
+    private static let attesaTastiera: Duration = .seconds(1)
+
     #if DEBUG
     /// Per le foto e il video nel simulatore: la schermata di registrazione si muove senza aprire il
     /// microfono del Mac. Nessun audio, nessun file: solo lo stato e un'onda calcolata.
@@ -159,8 +162,6 @@ final class FlowBridgeCoordinator: ObservableObject {
 
     #if DEBUG
     private static let autoprovaVariabile = "FLOWBRIDGE_AUTOPROVA"
-    /// Quanto si aspetta la tastiera che conferma lo stop (il Darwin arriva in pochi millisecondi).
-    private static let attesaTastiera: Duration = .seconds(1)
 
     /// Una dettatura fatta da sola e raccontata sulla console: lanciata dal Mac con
     /// `devicectl ... --console -e '{"FLOWBRIDGE_AUTOPROVA":"8"}'`, prova microfono, motore e
