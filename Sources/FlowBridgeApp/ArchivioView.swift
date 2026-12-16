@@ -19,13 +19,14 @@ private struct Elenco<Riga: View>: View {
     let vuoto: String
     let entries: [TranscriptHistoryStore.Entry]
     @ViewBuilder let riga: (TranscriptRecord) -> Riga
+    @ScaledMetric(relativeTo: .largeTitle) private var icona: CGFloat = 32
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
                 HStack(spacing: Carta.Spazio.s3) {
                     if let disegno {
-                        DisegnoView(nome: disegno).frame(width: 32, height: 32).foregroundStyle(Carta.accento)
+                        DisegnoView(nome: disegno).frame(width: icona, height: icona).foregroundStyle(Carta.accento)
                     }
                     Text(titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
                 }
@@ -40,9 +41,10 @@ private struct Elenco<Riga: View>: View {
             .padding(Carta.Spazio.s5)
         }
         .suCarta()
-        // Il titolo serve solo al «←» della schermata dopo: a schermo c'e' gia' quello grande.
+        // Il titolo serve solo al menu del «←»: a schermo c'e' gia' quello grande, e la barra non lo ripete.
         .navigationTitle(titolo)
-        .toolbar { ToolbarItem(placement: .principal) { EmptyView() } }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
     }
 }
 
@@ -85,15 +87,20 @@ struct RiunioneView: View {
                     Text(record.titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
                     Maiuscoletto(testo: "\(Quando.giorno(record.createdAt)) · \(Quando.ora(record.createdAt)) · \(Quando.durata(record.audioDuration))")
                 }
-                HStack(spacing: Carta.Spazio.s2) {
-                    PulsanteCopia(testo: testo, pieno: true)
-                    ShareLink(item: testo) { Text("Condividi").frame(maxWidth: .infinity) }
-                        .buttonStyle(StilePillola())
+                VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
+                    HStack(spacing: Carta.Spazio.s2) {
+                        PulsanteCopia(testo: testo, pieno: true)
+                        // 48 come Copia pieno: due pulsanti affiancati della stessa altezza.
+                        ShareLink(item: testo) { Text("Condividi").frame(maxWidth: .infinity, minHeight: 48) }
+                            .buttonStyle(StilePillola())
+                    }
+                    Text("Tocca il testo per correggerlo: le parole cambiate si imparano.")
+                        .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
                 ForEach(turni.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
                         if let voce = turni[i].voce { Maiuscoletto(testo: voce, colore: Carta.sabbiaTesto) }
-                        TextField("", text: $turni[i].testo, axis: .vertical)
+                        TextField("Testo", text: $turni[i].testo, axis: .vertical)
                             .font(.lettura(Carta.Testo.base))
                             .lineSpacing(Carta.Testo.base * (Carta.Testo.interlinea - 1))
                             .foregroundStyle(Carta.inchiostro)
@@ -124,7 +131,13 @@ struct RiunioneView: View {
         }
         .suCarta()
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if turni.isEmpty { turni = Voci.turni(record.text) } }
+        .onAppear {
+            if turni.isEmpty { turni = Voci.turni(record.text) }
+            #if DEBUG
+            // Nel simulatore: la tastiera si apre da sola, per fotografarla.
+            if ProcessInfo.processInfo.environment["FLOWBRIDGE_FUOCO"] != nil { fuoco = 0 }
+            #endif
+        }
         .onChange(of: fuoco) { vecchio, nuovo in
             if let vecchio { salva(vecchio) }
             if let nuovo { prima = turni[nuovo].testo }

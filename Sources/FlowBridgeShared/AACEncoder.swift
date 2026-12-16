@@ -1,10 +1,9 @@
 import AVFoundation
-import FlowBridgeShared
 
 /// Encodes mono float samples to AAC-LC and returns ADTS frames ready to be
 /// appended to the recording. An actor so the periodic flush and the final
 /// drain at stop never run the converter at the same time.
-actor AACEncoder {
+public actor AACEncoder {
     private static let samplesPerFrame: AVAudioFrameCount = 1024
 
     private let sampleRate: Double
@@ -12,7 +11,7 @@ actor AACEncoder {
     private let outputFormat: AVAudioFormat
     private let converter: AVAudioConverter
 
-    init(sampleRate: Double) throws {
+    public init(sampleRate: Double) throws {
         guard ADTS.header(payloadLength: 0, sampleRate: sampleRate, channels: 1) != nil,
               let input = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false
@@ -28,7 +27,10 @@ actor AACEncoder {
               let converter = AVAudioConverter(from: input, to: output) else {
             throw FlowBridgeError.recorderFailed("AAC encoder unavailable.")
         }
-        converter.bitRate = Int(FlowBridgeConstants.recordingBitRate)
+        // Il bitrate ammesso dipende dalla frequenza (a 16 kHz al piu' 48 kbit/s): fuori dai valori il
+        // codificatore non produce niente.
+        let ammessi = converter.applicableEncodeBitRates?.map(\.intValue) ?? []
+        converter.bitRate = ammessi.filter { $0 <= Int(FlowBridgeConstants.recordingBitRate) }.max() ?? converter.bitRate
         self.sampleRate = sampleRate
         self.inputFormat = input
         self.outputFormat = output
@@ -37,7 +39,7 @@ actor AACEncoder {
 
     /// Encodes `samples`; with `endOfStream` it also flushes the frames the
     /// encoder still holds, so the last words are not lost at stop.
-    func encode(_ samples: [Float], endOfStream: Bool = false) -> Data {
+    public func encode(_ samples: [Float], endOfStream: Bool = false) -> Data {
         var pending = makeBuffer(samples)
         var frames = Data()
         while true {

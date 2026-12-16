@@ -3,8 +3,9 @@ import UIKit
 
 private let finestraDoppioSpazio: TimeInterval = 0.5
 private let durataAiuto: Duration = .seconds(2)
-private let durataProva: Duration = .seconds(20)
 private let durataImparato: Duration = .seconds(4)
+/// Un errore resta nella barra il tempo di leggerlo, poi torna la barra di sempre.
+private let durataErrore: Duration = .seconds(5)
 /// L'ultima sessione in cui una tastiera ha gia' scritto. iOS ricrea la tastiera ogni volta che
 /// ricompare: senza questo ricordo condiviso, tornando a FlowBridge la dettatura rientrava una seconda volta.
 private let sessioneToccataKey = "tastieraSessioneToccata"
@@ -32,10 +33,10 @@ final class KeyboardViewController: UIInputViewController {
     private var ultimoSpazio = Date.distantPast
     private var aiuto: Task<Void, Never>?
     private var osservazione: Task<Void, Never>?
-    private var prova: ProvaMicrofono?
-    private var erroreDettatura: String?
+    private var dettatura: DettaturaTastiera?
     private var liveTimer: Timer?
     private var darwinObserver: DarwinNotificationObserver?
+    private var fermaObserver: DarwinNotificationObserver?
     private var lastInsertedText = ""
     private var lastSessionID: UUID?
     private var lastSequence = 0
@@ -106,6 +107,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        // La tastiera sparisce: la dettatura si chiude e il testo resta nella cronologia dell'app.
+        dettatura?.ferma()
         stopLiveUpdates()
     }
 
@@ -208,20 +211,28 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - La barra sopra i tasti
 
-    /// La nuvoletta avvia o ferma la dettatura. La tastiera non puo' usare il microfono (regola di
-    /// iOS): lo chiede all'app con un comando. Se l'app e' viva lo prende subito; se il comando e'
-    /// ancora li', l'app e' ferma o chiusa: si apre un attimo FlowBridge, che lo esegue, e si torna
-    /// indietro con «◀» in alto a sinistra.
+    /// La nuvoletta avvia o ferma la dettatura, nella tastiera stessa. Una dettatura partita dall'app
+    /// (tasto Azione) si ferma da qui come prima.
     private func detta() {
         guard hasFullAccess else { return mostraMessaggioBreve(testoSenzaAccesso) }
-        if let condivise = try? SharedContainer.userDefaults(), condivise.bool(forKey: FlowBridgeConstants.provaMicrofonoKey) {
-            // Una prova sola: il tocco dopo torna a dettare, anche se la prova e' andata male.
-            condivise.set(false, forKey: FlowBridgeConstants.provaMicrofonoKey)
-            prova = ProvaMicrofono(in: view) { [weak self] passo in
-                self?.mostraMessaggioBreve("Prova: \(passo)", per: durataProva)
+        if let dettatura { return dettatura.ferma() }
+        DettaturaTastiera.chiudiRimasta()
+        aggiornaBarra()
+        guard !tastiera.ascolto, let nuova = DettaturaTastiera(
+            in: view,
+            ripiego: { [weak self] in self?.dettaConLApp() },
+            fine: { [weak self] messaggio in
+                self?.dettatura = nil
+                if let messaggio { self?.mostraMessaggioBreve(messaggio, per: durataErrore) }
             }
-            return
-        }
+        ) else { return dettaConLApp() }
+        dettatura = nuova
+    }
+
+    /// Il giro di prima, per quando il microfono non si apre nella tastiera: la tastiera chiede la
+    /// dettatura all'app con un comando. Se l'app e' viva lo prende subito; se il comando e' ancora
+    /// li', l'app e' ferma o chiusa: si apre un attimo FlowBridge, che lo esegue.
+    private func dettaConLApp() {
         guard let comandi = try? PendingCommandStore(), (try? comandi.write(.toggleRecording)) != nil
         else { return }
         Task { @MainActor [weak self] in
@@ -234,6 +245,7 @@ final class KeyboardViewController: UIInputViewController {
     /// La nuvoletta lasciata dopo averla tenuta: la dettatura si ferma. Se il comando d'avvio e' ancora
     /// li', l'app non era viva e si sta aprendo: la dettatura resta accesa e la ferma il prossimo tocco.
     private func fermaDettatura() {
+        if let dettatura { return dettatura.ferma() }
         guard let comandi = try? PendingCommandStore(), comandi.peek() == nil else { return }
         try? comandi.write(.stopRecording)
     }
@@ -271,7 +283,7 @@ final class KeyboardViewController: UIInputViewController {
         let ascolto = snapshot.map { $0.isRecording && !$0.isFinal && !$0.isError && $0.updatedAt > recente }
         tastiera.ascolto = ascolto ?? false
         guard aiuto == nil else { return }
-        tastiera.mostraMessaggio(erroreDettatura ?? (ascolto == true ? testoAscolto : nil))
+        tastiera.mostraMessaggio(ascolto == true ? testoAscolto : nil)
     }
 
     // MARK: - La dettatura che arriva dall'app
@@ -287,6 +299,10 @@ final class KeyboardViewController: UIInputViewController {
                 self?.applyLiveSnapshotIfNeeded()
             }
         }
+        // Il tasto Azione premuto mentre la tastiera detta: la ferma, come la nuvoletta.
+        fermaObserver = DarwinNotificationObserver(name: FlowBridgeConstants.fermaTastieraDarwinName) { [weak self] in
+            MainActor.assumeIsolated { self?.dettatura?.ferma() }
+        }
 
         liveTimer?.invalidate()
         liveTimer = Timer.scheduledTimer(
@@ -301,6 +317,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func stopLiveUpdates() {
         darwinObserver = nil
+        fermaObserver = nil
         liveTimer?.invalidate()
         liveTimer = nil
     }
@@ -308,9 +325,6 @@ final class KeyboardViewController: UIInputViewController {
     private func applyLiveSnapshotIfNeeded() {
         let latest = LiveTranscriptStore.latest()
         guard let snapshot = latest else { return aggiornaBarra(nil) }
-        if snapshot.sessionID != lastSessionID {
-            erroreDettatura = nil
-        }
         aggiornaBarra(snapshot)
         // Never dictate into password/secure fields.
         guard textDocumentProxy.isSecureTextEntry != true else { return }
@@ -349,10 +363,7 @@ final class KeyboardViewController: UIInputViewController {
         // user watched appear. Stale words are easy to fix by hand; words
         // deleted by the keyboard are not.
         if snapshot.isError || (snapshot.isFinal && snapshot.text.isEmpty) {
-            if snapshot.isError {
-                erroreDettatura = snapshot.previewText
-                aggiornaBarra(snapshot)
-            }
+            if snapshot.isError { mostraMessaggioBreve(snapshot.previewText, per: durataErrore) }
             lastSequence = max(lastSequence, snapshot.sequence)
             completedSessionID = snapshot.sessionID
             return
@@ -411,6 +422,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func insertDictatedText(_ text: String, isFinal: Bool, sessionID: UUID) {
+        // Il primo pezzo di una dettatura non si attacca alla parola prima («okCiao»).
+        if lastInsertedText.isEmpty, let prima = textDocumentProxy.documentContextBeforeInput?.last, !prima.isWhitespace {
+            textDocumentProxy.insertText(" ")
+        }
         Self.scritto = (sessionID, text)
         applyIncrementalDiff(from: lastInsertedText, to: text)
         lastInsertedText = text
@@ -426,6 +441,7 @@ final class KeyboardViewController: UIInputViewController {
     /// non va mai su disco: ne esce al piu' la coppia.
     private func osservaCorrezioni(inserito: String) {
         osservazione?.cancel()
+        let documento = textDocumentProxy.documentIdentifier
         osservazione = Task { [weak self] in
             var salvate = Set<Correzioni.Coppia>()
             var proposta = Correzioni.Proposta(note: salvate)
@@ -434,11 +450,15 @@ final class KeyboardViewController: UIInputViewController {
                 guard let self, self.textDocumentProxy.isSecureTextEntry != true else { return }
                 let campo = (self.textDocumentProxy.documentContextBeforeInput ?? "")
                     + (self.textDocumentProxy.documentContextAfterInput ?? "")
+                // Campo vuoto (il messaggio e' partito) o un altro campo: da qui in poi e' un altro testo, e
+                // un messaggio simile scritto dopo non e' una correzione.
+                guard !campo.isEmpty, self.textDocumentProxy.documentIdentifier == documento else { return }
                 guard let coppia = proposta.leggi(Correzioni.coppie(prima: inserito, dopo: campo)) else { continue }
                 // La voce del diario della dettatura: e' l'ultima trascrizione salvata, se e' questa.
                 let ultima = TranscriptStore.latest()
                 let dettatura = ultima?.text == inserito ? ultima?.id : nil
-                try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, call: "dettatura:\((dettatura ?? UUID()).uuidString)"))
+                let voce = VoceDiario(correzione: coppia, call: "dettatura:\((dettatura ?? UUID()).uuidString)")
+                try? Coda.correzioni.accoda(voce, nome: voce.id.uuidString)
                 salvate.insert(coppia)
                 proposta = Correzioni.Proposta(note: salvate)
                 self.mostraMessaggioBreve("✓ Imparato: \(coppia.da) → \(coppia.a)", per: durataImparato)

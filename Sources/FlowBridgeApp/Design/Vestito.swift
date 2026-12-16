@@ -42,22 +42,29 @@ struct Maiuscoletto: View {
     }
 }
 
-/// Il pulsante a pillola con bordo («Copia», «Condividi»).
+/// Il pulsante a pillola con bordo («Copia», «Condividi»); in rosso per «Elimina».
 struct StilePillola: ButtonStyle {
+    var colore: Color = Carta.inchiostro
+    @Environment(\.isEnabled) private var attivo
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.titolo(Carta.Testo.s))
-            .foregroundStyle(Carta.inchiostro)
+            .foregroundStyle(colore)
             .padding(.horizontal, Carta.Spazio.s4)
             .frame(minHeight: 44)
-            .background(configuration.isPressed ? Carta.carta3 : Carta.luce, in: Capsule())
+            // Il fondo della carta, non quello della scheda: dentro una scheda al buio la pillola sparirebbe.
+            .background(Carta.carta, in: Capsule())
             .overlay { Capsule().strokeBorder(Carta.linea, lineWidth: 1) }
             .contentShape(Capsule())
+            .opacity(Carta.opacita(premuto: configuration.isPressed, attivo: attivo))
     }
 }
 
 /// Il pulsante pieno, l'azione principale.
 struct StilePieno: ButtonStyle {
+    @Environment(\.isEnabled) private var attivo
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.titolo(Carta.Testo.base))
@@ -66,6 +73,7 @@ struct StilePieno: ButtonStyle {
             .frame(minHeight: 48)
             .background(configuration.isPressed ? Carta.accentoPremuto : Carta.accento, in: Capsule())
             .ombra(Carta.ombraPulsante)
+            .opacity(attivo ? 1 : Carta.spento)
     }
 }
 
@@ -92,7 +100,7 @@ struct PulsanteCopia: View {
                 withAnimation(Carta.Moto.veloce) { fatto = false }
             }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: Carta.Spazio.s1) {
                 if fatto { DisegnoView(nome: "spunta").frame(width: 14, height: 14) }
                 Text(fatto ? "Copiato" : "Copia")
             }
@@ -113,6 +121,13 @@ struct Vuoto: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Carta.Spazio.s8)
     }
+}
+
+extension Carta {
+    /// Un pulsante che non risponde si vede: senza, «Ferma» mentre trascrive sembra rotto.
+    static let spento: Double = 0.4
+    /// Premuto la pillola si schiarisce: in scuro carta3 e luce coincidono e non si vedrebbe niente.
+    static func opacita(premuto: Bool, attivo: Bool) -> Double { attivo ? (premuto ? 0.6 : 1) : spento }
 }
 
 enum Quando {

@@ -21,7 +21,6 @@ actor Archivio {
     private static let cursoreKey = "archivioCursore"
     private static let inviateKey = "archivioInviate"
     /// Le parole del vocabolario dal Mac: le legge la dettatura come keyterms.
-    static let paroleKey = "archivioParole"
     private static let pezzo = 1 << 20
     private let session = URLSession(configuration: .ephemeral)
     private var inCorso = false
@@ -130,7 +129,7 @@ actor Archivio {
 
     /// Le parole corrette dopo una dettatura, trovate dalla tastiera: il Mac le mette in memorie.jsonl.
     private func inviaCorrezioni(_ accesso: Accesso) async {
-        for (file, voce) in CodaCorrezioni.inAttesa() {
+        for (file, voce) in Coda.correzioni.inAttesa() {
             guard let corpo = try? JSONEncoder().encode(voce),
                   await metti("/voci/\(voce.id.uuidString.lowercased()).json", dati: corpo, accesso) else { return }
             try? FileManager.default.removeItem(at: file)
@@ -162,7 +161,7 @@ actor Archivio {
             let cancellate = Set(pagina.voci.filter(\.eLapide).map(\.id)).union(rifatte)
             if try await storia.merge(records, removing: cancellate) { cambiata = true }
             if let parole = pagina.voci.last(where: { $0.parole != nil })?.parole {
-                UserDefaults.standard.set(parole, forKey: Self.paroleKey)
+                (try? SharedContainer.userDefaults())?.set(parole, forKey: FlowBridgeConstants.paroleKey)
             }
             // Arrivate da fuori: non vanno rimandate al server.
             var inviate = UserDefaults.standard.stringArray(forKey: Self.inviateKey) ?? []

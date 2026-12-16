@@ -102,6 +102,17 @@ final class TranscriptHistoryStoreTests: XCTestCase {
         XCTAssertEqual(testi, ["dal telefono"])
     }
 
+    /// Senza: le dettature della tastiera sparivano al primo salvataggio dell'app, che teneva una copia vecchia.
+    func testDueProcessiNonSiCancellanoLeDettature() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("history-\(UUID().uuidString).json")
+        let app = try TranscriptHistoryStore(fileURL: url)
+        _ = await app.all()
+        try await TranscriptHistoryStore(fileURL: url).add(record(text: "dalla tastiera"))
+        try await app.add(record(text: "dal tasto Azione"))
+        let tutte = await app.all().map(\.record.text)
+        XCTAssertEqual(tutte, ["dal tasto Azione", "dalla tastiera"])
+    }
+
     private func makeStore() throws -> TranscriptHistoryStore {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("history-\(UUID().uuidString).json")

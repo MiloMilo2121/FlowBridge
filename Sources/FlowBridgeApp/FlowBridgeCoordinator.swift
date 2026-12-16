@@ -1,5 +1,7 @@
+import AVFoundation
 import FlowBridgeShared
 import SwiftUI
+import ActivityKit
 import UIKit
 import os
 
@@ -48,6 +50,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     private var elapsedTask: Task<Void, Never>?
     private var maxDurationTask: Task<Void, Never>?
     private var commandObserver: DarwinNotificationObserver?
+    private var interruzioni: [NSObjectProtocol] = []
     private var liveSnapshotObserver: DarwinNotificationObserver?
     private var lastActivityPreview = ""
     private var lastActivityPushAt = Date.distantPast
@@ -70,6 +73,34 @@ final class FlowBridgeCoordinator: ObservableObject {
         // dictating. `AppDelegate` touches `.shared` at launch so this runs
         // before any intent can.
         registerCommandHub()
+        osservaInterruzioni()
+    }
+
+    /// Una telefonata, Siri o una sveglia fermano il microfono senza dirlo: alla fine si riparte nella
+    /// stessa registrazione. Lo stesso dopo un cambio della configurazione audio; se il microfono e'
+    /// cambiato davvero (le AirPods in una dettatura), si chiude con quello che c'e'.
+    private func osservaInterruzioni() {
+        let centro = NotificationCenter.default
+        interruzioni = [
+            centro.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { nota in
+                let tipo = (nota.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+                guard tipo == .ended else { return }
+                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione() }
+            },
+            centro.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { _ in
+                Task { @MainActor in await FlowBridgeCoordinator.shared.riprendiDopoInterruzione() }
+            },
+        ]
+    }
+
+    private func riprendiDopoInterruzione() async {
+        guard case .recording = state else { return }
+        guard !(await transcriber.riprendi()) else { return }
+        // Non si riparte: si chiude con quello che c'e', invece di mostrare «Registro» a microfono spento.
+        await stopRecordingAndTranscribe()
+        if case .failed = state { return }
+        statusMessage = "La registrazione si è fermata per un'interruzione: la parte fatta è salva"
     }
 
     deinit {
@@ -78,6 +109,15 @@ final class FlowBridgeCoordinator: ObservableObject {
     }
 
     func bootstrap() async {
+        activityController.chiudiOrfane()
+        // Dalla versione con la dettatura nella tastiera: chiavi e vocabolario stanno dove la tastiera li legge.
+        KeychainStore.condividi()
+        if let condivise = try? SharedContainer.userDefaults() {
+            for chiave in [FlowBridgeConstants.paroleKey, FlowBridgeConstants.testoMentreParliKey]
+            where condivise.object(forKey: chiave) == nil {
+                condivise.set(UserDefaults.standard.object(forKey: chiave), forKey: chiave)
+            }
+        }
         transcriptStore = try? TranscriptStore()
         historyStore = try? TranscriptHistoryStore()
         pendingCommandStore = try? PendingCommandStore()
@@ -94,8 +134,31 @@ final class FlowBridgeCoordinator: ObservableObject {
         if let secondi = ProcessInfo.processInfo.environment[Self.autoprovaVariabile].flatMap(Double.init) {
             await autoprova(secondi)
         }
+        if ProcessInfo.processInfo.environment["FLOWBRIDGE_SCHERMATA"] == "registrando" { registrazioneFinta() }
         #endif
     }
+
+    /// Quanto si aspetta la tastiera che conferma lo stop (il Darwin arriva in pochi millisecondi).
+    private static let attesaTastiera: Duration = .seconds(1)
+
+    #if DEBUG
+    /// Per le foto e il video nel simulatore: la schermata di registrazione si muove senza aprire il
+    /// microfono del Mac. Nessun audio, nessun file: solo lo stato e un'onda calcolata.
+    private func registrazioneFinta() {
+        let inizio = Date().addingTimeInterval(-12 * 60 - 34)
+        activeMode = .meeting
+        state = .recording(startedAt: inizio)
+        startElapsedTimer(from: inizio)
+        Task { @MainActor [weak self] in
+            var t = 0.0
+            while let self, self.activeMode != nil {
+                t += 0.1
+                self.microphoneLevel = Float(0.08 + 0.18 * abs(sin(t * 2.3) * cos(t * 0.7)))
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+    #endif
 
     #if DEBUG
     private static let autoprovaVariabile = "FLOWBRIDGE_AUTOPROVA"
@@ -105,6 +168,7 @@ final class FlowBridgeCoordinator: ObservableObject {
     /// testo sul telefono vero senza toccarlo.
     private func autoprova(_ secondi: Double) async {
         func dici(_ riga: String) { FileHandle.standardError.write(Data("AUTOPROVA \(riga)\n".utf8)) }
+        dici("attività in tempo reale aperte: \(Activity<DictationActivityAttributes>.activities.count)")
         await toggleRecording()
         dici("avviata: stato \(state), \(statusMessage ?? "")")
         try? await Task.sleep(for: .seconds(secondi))
@@ -124,7 +188,8 @@ final class FlowBridgeCoordinator: ObservableObject {
         try? await historyStore?.aggiorna(testo: testo, id: id)
         historyRevision += 1
         for coppia in imparate {
-            try? CodaCorrezioni.accoda(VoceDiario(correzione: coppia, call: "voce:\(id.uuidString)"))
+            let voce = VoceDiario(correzione: coppia, call: "voce:\(id.uuidString)")
+            try? Coda.correzioni.accoda(voce, nome: voce.id.uuidString)
         }
         if !imparate.isEmpty { await sincronizzaArchivio() }
     }
@@ -134,10 +199,20 @@ final class FlowBridgeCoordinator: ObservableObject {
     // scorciatoia: una riunione lunga che non finisce di salire in quei secondi riparte da capo alla
     // prossima apertura; se succede spesso, serve una URLSession in background.
     func sincronizzaArchivio() async {
+        await raccogliDettatureDellaTastiera()
         let compito = UIApplication.shared.beginBackgroundTask(withName: "archivio")
         defer { UIApplication.shared.endBackgroundTask(compito) }
         if let historyStore, await archivio.sincronizza(storia: historyStore) { historyRevision += 1 }
         riunioniInAttesa = Archivio.inAttesa()
+    }
+
+    /// Le dettature fatte dalla tastiera entrano nella cronologia, e da li' nell'archivio. Le aggiunge
+    /// solo l'app: la tastiera ha poca memoria per riscrivere il file intero.
+    private func raccogliDettatureDellaTastiera() async {
+        let coda = Coda<TranscriptRecord>.dettature.inAttesa()
+        guard let historyStore, !coda.isEmpty, (try? await historyStore.merge(coda.map(\.voce))) != nil else { return }
+        coda.forEach { try? FileManager.default.removeItem(at: $0.file) }
+        historyRevision += 1
     }
 
     /// Wires App Intents to this coordinator.
@@ -191,11 +266,24 @@ final class FlowBridgeCoordinator: ObservableObject {
             // Una riunione in corso non si ferma dal tasto Azione; un avvio a meta' e' gia' servito.
             return
         case .transcribing:
-            // Finishing the previous dictation (or recovering one). Starting
-            // now would overwrite that work's state mid-flight.
-            throw FlowBridgeError.dictationBusy
+            // La dettatura di prima sta finendo: la pressione si ignora. Un errore qui farebbe chiedere
+            // a iOS di continuare in FlowBridge, cioe' aprirebbe l'app per niente.
+            return
         case .idle, .ready, .failed:
             break
+        }
+        // La tastiera sta dettando: la pressione la ferma, come la seconda pressione ferma una dettatura
+        // dell'app. Una seconda dettatura in parallelo scriverebbe il testo due volte.
+        if let ultima = LiveTranscriptStore.latest(), ultima.isRecording, !ultima.isFinal,
+           Date().timeIntervalSince(ultima.updatedAt) < FlowBridgeConstants.dettaturaTastieraMassimaSecondi,
+           (try? SharedContainer.userDefaults())?.string(forKey: FlowBridgeConstants.ultimaDettaturaTastieraKey)
+               == ultima.sessionID.uuidString {
+            DarwinNotifier.post(FlowBridgeConstants.fermaTastieraDarwinName)
+            try? await Task.sleep(for: Self.attesaTastiera)
+            if (try? SharedContainer.userDefaults())?.string(forKey: FlowBridgeConstants.tastieraFermataKey)
+                == ultima.sessionID.uuidString { return }
+            // Nessuna risposta: iOS ha chiuso la tastiera a meta'. Si chiude la sua istantanea e si detta da qui.
+            (try? LiveTranscriptStore())?.writeFinal(sessionID: ultima.sessionID, text: "")
         }
         guard MicrophonePermission.isGranted else {
             throw FlowBridgeError.microphonePermissionDenied
@@ -262,7 +350,7 @@ final class FlowBridgeCoordinator: ObservableObject {
             await toggleRecording()
             comandoCreato = nil
         case .stopRecording:
-            await stopIfRecording()
+            if activeMode != .meeting { await stopIfRecording() }
         case .transcribeQueuedAudio:
             await processQueuedAudioIfNeeded()
         }
@@ -270,6 +358,8 @@ final class FlowBridgeCoordinator: ObservableObject {
 
     /// Action Button, intents and the keyboard: start or stop a dictation.
     func toggleRecording() async {
+        // La tastiera e le scorciatoie dettano: una riunione in corso si ferma solo dal suo «Ferma».
+        guard activeMode != .meeting else { return }
         await toggle(.dictation)
     }
 
@@ -417,6 +507,8 @@ final class FlowBridgeCoordinator: ObservableObject {
             HapticPlayer.transcriptReady()
             UIAccessibility.post(notification: .announcement, argument: "Trascrizione pronta")
         } catch {
+            microfonoProntoTask?.cancel()
+            await transcriber.spegniIlMicrofono()
             activityController.finish(transcriptPreview: "", startedAt: recordingStartedAt, failed: true)
             fail(error)
         }
@@ -436,7 +528,8 @@ final class FlowBridgeCoordinator: ObservableObject {
         microfonoProntoTask?.cancel()
         microfonoProntoTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(FlowBridgeConstants.microfonoProntoSecondi))
-            guard !Task.isCancelled, let self, self.state.isSettled else { return }
+            // Anche se l'app sta trascrivendo altro: una dettatura nuova avrebbe gia' annullato l'attesa.
+            guard !Task.isCancelled, let self else { return }
             self.activityController.chiudiPronta()
             await self.transcriber.spegniIlMicrofono()
         }
@@ -603,7 +696,10 @@ final class FlowBridgeCoordinator: ObservableObject {
         case .starting:
             // Il dito ha lasciato il tasto prima che il microfono fosse acceso: si ferma appena parte.
             fermaAppenaParte = true
-        case .idle, .ready, .failed, .transcribing:
+        case .idle, .ready, .failed:
+            // «Ferma» sull'attivita' di un'app morta mentre registrava: qui non c'e' niente da fermare.
+            activityController.chiudiOrfane()
+        case .transcribing:
             break
         }
     }

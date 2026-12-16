@@ -54,9 +54,18 @@ public enum FlowBridgeConstants {
     public static let microfonoProntoSecondi: TimeInterval = 5 * 60
     /// Oltre questa eta' un comando di avvio o stop non si esegue piu': nessuno lo aspetta.
     public static let comandoScadeSecondi: TimeInterval = 30
-    /// La prova della tastiera che registra da sola: l'interruttore e l'ultimo esito.
-    public static let provaMicrofonoKey = "provaMicrofonoTastiera"
-    public static let provaMicrofonoEsitoKey = "provaMicrofonoEsito"
+    /// Nella cartella condivisa: la dettatura parte anche dalla tastiera, che li legge da li'.
+    public static let paroleKey = "archivioParole"
+    public static let contestoKey = "calendarioContesto"
+    public static let testoMentreParliKey = "testoMentreParli"
+    /// L'ultima dettatura partita dalla tastiera: l'app la riconosce nelle istantanee.
+    public static let ultimaDettaturaTastieraKey = "tastieraUltimaDettatura"
+    /// Oltre, una dettatura della tastiera «in registrazione» e' rimasta da un processo sospeso.
+    public static let dettaturaTastieraMassimaSecondi: TimeInterval = 10 * 60
+    /// L'app chiede alla tastiera di fermare la sua dettatura (il tasto Azione premuto per fermare).
+    public static let fermaTastieraDarwinName = "com.marcomilanello.flowbridge.fermaTastiera"
+    /// La tastiera ha ricevuto lo stop: qui scrive la sua sessione. Se tace, iOS l'ha chiusa a meta'.
+    public static let tastieraFermataKey = "tastieraFermata"
 
     public static let safetyBufferDirectoryName = "SafetyBuffer"
     /// AAC bitrate: transparent for speech, ~29 MB per hour.

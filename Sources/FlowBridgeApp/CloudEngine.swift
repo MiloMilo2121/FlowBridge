@@ -16,7 +16,6 @@ actor CloudEngine {
 
     /// Seconds to wait for AssemblyAI after release before giving up.
     private static let dictationFinishSeconds: TimeInterval = 10
-    static let testoMentreParliKey = "testoMentreParli"
 
     private var audioEngine: AVAudioEngine?
     private var safetyBuffer: AudioSafetyBuffer?
@@ -26,6 +25,8 @@ actor CloudEngine {
     private var liveSessionID: UUID?
     private var mode = Mode.meeting
     private var streaming: Streaming?
+    /// La frequenza del microfono all'inizio: file e codificatore sono fatti per quella.
+    private var frequenza: Double = 0
     private nonisolated let sampleAccumulator = CloudSampleAccumulator()
     nonisolated var microphoneLevel: Float { sampleAccumulator.level() }
 
@@ -87,17 +88,24 @@ actor CloudEngine {
         )
 
         let engine: AVAudioEngine
-        if let riusato = pronto {
+        // Uno pronto ma fermo (una telefonata l'ha spento) non si riusa: la sessione va riaperta.
+        if mode == .dictation, let riusato = pronto, riusato.isRunning {
             // Microfono pronto: sessione e motore sono gia' accesi, si cambia solo il tap.
             pronto = nil
             riusato.inputNode.removeTap(onBus: 0)
             engine = riusato
         } else {
+            // Una riunione vuole la sua sessione, esclusiva: quella pronta della dettatura si mescola
+            // con la musica e la registrerebbe.
+            pronto?.inputNode.removeTap(onBus: 0)
+            pronto?.stop()
+            pronto = nil
             try Self.apriSessione(mode)
             engine = AVAudioEngine()
         }
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        frequenza = format.sampleRate
 
         let directory = try AudioSafetyBuffer.defaultDirectory()
         let encoder = try AACEncoder(sampleRate: format.sampleRate)
@@ -119,27 +127,9 @@ actor CloudEngine {
         }
 
         // The session opens while the user speaks: the handshake costs nothing at release.
-        let live = mode == .dictation ? KeychainStore.load(.dictation).map { chiave -> Streaming in
-            let parole = UserDefaults.standard.stringArray(forKey: Archivio.paroleKey) ?? []
-            // I primi 100 vanno come termini; gli altri, con le riunioni di oggi, nel contesto.
-            let termini = Set(Streaming.termini(parole))
-            let contesto = Contesto.prompt(
-                riunioni: UserDefaults.standard.stringArray(forKey: Calendario.contestoKey) ?? [],
-                parole: parole.filter { !termini.contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
-            return Streaming(chiave: chiave, termini: parole, contesto: contesto)
-        } : nil
-        if UserDefaults.standard.object(forKey: Self.testoMentreParliKey) as? Bool ?? true {
-            // Le parole compaiono mentre si parla: nell'isola e nel campo, dalla tastiera.
-            live?.alParziale = { testo, numero in
-                // Il punto in coda a un parziale e' provvisorio: comparirebbe e sparirebbe a ogni secondo.
-                var testo = DictationTextNormalizer.normalize(testo)
-                if testo.hasSuffix(".") { testo.removeLast() }
-                guard !testo.isEmpty else { return }
-                try? liveStore.write(LiveTranscriptSnapshot(
-                    sessionID: sessionID, sequence: numero + 1, text: testo,
-                    previewText: "", isRecording: true, isFinal: false))
-            }
-        }
+        let live = mode == .dictation ? KeychainStore.load(.dictation).map(Streaming.perDettatura) : nil
+        // Le parole compaiono mentre si parla: nell'isola e nel campo, dalla tastiera.
+        live?.scriviParziali(in: liveStore, sessione: sessionID)
         let resampler = try live.map { _ in try PCM16Resampler(from: format) }
         live?.apri()
         streaming = live
@@ -174,16 +164,40 @@ actor CloudEngine {
                                     options: [.allowBluetoothHFP, .mixWithOthers, .defaultToSpeaker])
         } else {
             // .spokenAudio e .duckOthers valgono per la riproduzione: sul telefono vero danno OSStatus -50.
-            try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+            // Niente Bluetooth: la riunione la sente il telefono sul tavolo, e le AirPods che si collegano a
+            // meta' non devono cambiare il microfono.
+            try session.setCategory(.record, mode: .default, options: [])
         }
         try session.setActive(true, options: [])
+    }
+
+    /// Dopo una telefonata, Siri o una sveglia il motore e' fermo: riparte nella stessa registrazione,
+    /// con un vuoto per il tempo dell'interruzione. False se non si puo', per esempio perche' il
+    /// microfono e' cambiato e il file e' fatto per un'altra frequenza.
+    func riprendi() -> Bool {
+        guard let audioEngine, audioEngine.inputNode.outputFormat(forBus: 0).sampleRate == frequenza else {
+            return false
+        }
+        guard !audioEngine.isRunning else { return true }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            audioEngine.prepare()
+            try audioEngine.start()
+            return true
+        } catch {
+            Self.log.error("ripresa dopo l'interruzione non riuscita: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     /// Ferma e chiude il file senza trascriverlo: la riunione va alla pipeline del Mac.
     func stopKeepingRecording() async throws -> URL {
         streaming?.annulla()
         streaming = nil
-        return try await closeRecording().fileURL
+        let (sessionID, fileURL) = try await closeRecording()
+        // Senza, la tastiera crederebbe la riunione ancora in corso per due ore.
+        try? LiveTranscriptStore().writeFinal(sessionID: sessionID, text: "")
+        return fileURL
     }
 
     func stopLiveTranscription(duration: TimeInterval) async throws -> TranscriptRecord {
@@ -198,7 +212,8 @@ actor CloudEngine {
             } else {
                 text = try await upload(fileURL: fileURL)
             }
-            liveStore.writeFinal(sessionID: sessionID, text: text)
+            // Il testo di una riunione non va alla tastiera: lo scriverebbe nel campo aperto.
+            liveStore.writeFinal(sessionID: sessionID, text: mode == .meeting ? "" : text)
             try? FileManager.default.removeItem(at: fileURL)
             return TranscriptRecord(
                 text: text,
@@ -210,9 +225,16 @@ actor CloudEngine {
             // Upload failed (offline, key revoked, provider down): the file
             // stays in the safety folder and waits in Settings for the user to
             // transcribe or discard it. Nothing is lost.
-            let motivo = (error as? FlowBridgeError) == .emptyTranscript ? "nessuna parola sentita" : "\(error)"
-            liveStore.writeError(sessionID: sessionID, sequence: Int.max,
-                                 message: "Dettatura non riuscita (\(motivo)): l'audio resta in Impostazioni")
+            if (error as? FlowBridgeError) == .emptyTranscript {
+                // Niente parole: niente da tenere.
+                try? FileManager.default.removeItem(at: fileURL)
+                liveStore.writeError(sessionID: sessionID, sequence: Int.max, message: "Nessuna parola sentita")
+            } else {
+                // Subito nella lista di Impostazioni, come dice il messaggio.
+                AudioSafetyBuffer.park(.init(url: fileURL, duration: duration))
+                liveStore.writeError(sessionID: sessionID, sequence: Int.max,
+                                     message: "Dettatura non riuscita (\(error)): l'audio resta in Impostazioni")
+            }
             throw FlowBridgeError.transcriptionFailed(error.localizedDescription)
         }
     }
@@ -263,6 +285,8 @@ actor CloudEngine {
         }
         safetyBuffer = nil
         recordingFileURL = nil
+        // Un avvio fallito non deve lasciare alla tastiera uno stato «in registrazione».
+        if let liveSessionID { try? LiveTranscriptStore().writeFinal(sessionID: liveSessionID, text: "") }
         liveSessionID = nil
     }
 

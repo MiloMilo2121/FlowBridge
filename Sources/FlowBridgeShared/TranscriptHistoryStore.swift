@@ -18,7 +18,6 @@ public actor TranscriptHistoryStore {
     }
 
     private let fileURL: URL
-    private var cache: [Entry]?
 
     public init(fileURL: URL? = nil) throws {
         if let fileURL {
@@ -113,19 +112,15 @@ public actor TranscriptHistoryStore {
         try save(entries)
     }
 
+    /// Sempre dal file, mai da una copia in memoria: lo scrivono l'app e la tastiera, e una copia
+    /// vecchia, risalvata, cancellerebbe le dettature dell'altro processo.
     private func load() -> [Entry] {
-        if let cache { return cache }
         guard let data = try? Data(contentsOf: fileURL),
-              let entries = try? FlowBridgeJSON.decoder().decode([Entry].self, from: data) else {
-            cache = []
-            return []
-        }
-        cache = entries
+              let entries = try? FlowBridgeJSON.decoder().decode([Entry].self, from: data) else { return [] }
         return entries
     }
 
     private func save(_ entries: [Entry]) throws {
-        cache = entries
         let data = try FlowBridgeJSON.encoder().encode(entries)
         try data.write(to: fileURL, options: .atomic)
     }

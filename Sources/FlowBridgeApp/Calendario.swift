@@ -1,4 +1,5 @@
 import EventKit
+import FlowBridgeShared
 import UserNotifications
 
 /// La prossima riunione dal calendario e l'avviso «Registro?» un minuto prima che cominci.
@@ -18,7 +19,6 @@ enum Calendario {
     private static let store = EKEventStore()
 
     static let contestoAttivoKey = "calendarioPerDettatura"
-    nonisolated static let contestoKey = "calendarioContesto"
     private static let maxRiunioniContesto = 12
     private static let contestoDaPrima: TimeInterval = 60 * 60
 
@@ -57,7 +57,8 @@ enum Calendario {
     // nel frattempo entra dalla dettatura successiva.
     static func aggiornaContesto() {
         guard autorizzato, UserDefaults.standard.bool(forKey: contestoAttivoKey) else {
-            return UserDefaults.standard.removeObject(forKey: contestoKey)
+            (try? SharedContainer.userDefaults())?.removeObject(forKey: FlowBridgeConstants.contestoKey)
+            return
         }
         let ora = Date()
         let cerca = store.predicateForEvents(withStart: ora.addingTimeInterval(-contestoDaPrima),
@@ -71,7 +72,7 @@ enum Calendario {
                     .compactMap(\.name).filter { !$0.contains("@") }
                 return (evento.title ?? "") + (nomi.isEmpty ? "" : " con " + nomi.joined(separator: ", "))
             }
-        UserDefaults.standard.set(Array(righe), forKey: contestoKey)
+        (try? SharedContainer.userDefaults())?.set(Array(righe), forKey: FlowBridgeConstants.contestoKey)
     }
 
     private static func online(_ evento: EKEvent) -> Bool {

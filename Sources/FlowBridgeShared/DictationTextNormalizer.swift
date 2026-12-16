@@ -13,5 +13,11 @@ public enum DictationTextNormalizer {
         text.replaceSubrange(text.startIndex...text.startIndex, with: String(first).uppercased())
         return text
     }
+
+    /// Un testo mentre si parla: il punto in coda e' provvisorio, comparirebbe e sparirebbe a ogni secondo.
+    public static func parziale(_ rawText: String) -> String {
+        let text = normalize(rawText)
+        return text.hasSuffix(".") ? String(text.dropLast()) : text
+    }
 }
 

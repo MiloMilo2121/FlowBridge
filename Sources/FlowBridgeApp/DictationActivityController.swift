@@ -39,7 +39,9 @@ final class DictationActivityController {
     @discardableResult
     func start(sessionID: UUID, startedAt: Date, isMeeting: Bool) -> Bool {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
-        if !isMeeting, let riusata = pronta {
+        chiudiOrfane()
+        // Se l'ha tolta chi usa il telefono, aggiornarla non mostra niente: se ne apre una nuova.
+        if !isMeeting, let riusata = pronta, riusata.activityState == .active {
             pronta = nil
             activity = riusata
             update(phase: .recording, transcriptPreview: "", startedAt: startedAt)
@@ -120,6 +122,16 @@ final class DictationActivityController {
             let attesa = DictationActivityAttributes.ContentState(phase: .pronto, transcriptPreview: "",
                                                                   startedAt: Date())
             self.enqueue { await activity.update(ActivityContent(state: attesa, staleDate: nil)) }
+        }
+    }
+
+    /// Le attivita' di un processo morto (l'app chiusa a forza o da iOS) restano a schermo e nessuno
+    /// le chiude piu': il loro «Ferma» arriva a un'app che non le conosce. Si chiudono all'avvio, a ogni
+    /// nuova dettatura e a ogni «Ferma» senza una registrazione in corso.
+    func chiudiOrfane() {
+        let mie = [activity?.id, pronta?.id].compactMap { $0 }
+        for vecchia in Activity<DictationActivityAttributes>.activities where !mie.contains(vecchia.id) {
+            enqueue { await vecchia.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
