@@ -38,6 +38,7 @@ struct ContentView: View {
         case "riunioni": RiunioniView(entries: entries.filter(\.record.isMeeting))
         case "riunione": if let r = entries.first(where: \.record.isMeeting)?.record { RiunioneView(record: r) }
         case "registrando": RegistrandoView()
+        case "da-trascrivere": UnrecoveredDictationsView()
         default: OnboardingView {}
         }
     }
@@ -48,6 +49,8 @@ struct OggiView: View {
     @Environment(\.scenePhase) private var scenePhase
     let entries: [TranscriptHistoryStore.Entry]
     @State private var prossima: EKEvent?
+    @ScaledMetric(relativeTo: .body) private var iconaRiga: CGFloat = 24
+    @ScaledMetric(relativeTo: .footnote) private var iconaAvviso: CGFloat = 16
 
     private var riunioni: [TranscriptHistoryStore.Entry] { entries.filter(\.record.isMeeting) }
     private var dettature: [TranscriptHistoryStore.Entry] { entries.filter { !$0.record.isMeeting } }
@@ -75,13 +78,12 @@ struct OggiView: View {
                 }
                 NavigationLink { DettatureView(entries: dettature) } label: {
                     HStack(spacing: Carta.Spazio.s3) {
-                        DisegnoView(nome: "nuvoletta").frame(width: 24, height: 24).foregroundStyle(Carta.accento)
+                        DisegnoView(nome: "nuvoletta").frame(width: iconaRiga, height: iconaRiga).foregroundStyle(Carta.accento)
                         Text("Dettature · \(dettature.count)").font(.titolo(Carta.Testo.base))
                         Spacer()
                         Text("→").font(.mono(Carta.Testo.base))
                     }
                     .foregroundStyle(Carta.inchiostro)
-                    .frame(minHeight: 44)
                     .scheda()
                 }
             }
@@ -95,7 +97,7 @@ struct OggiView: View {
 
     private var intestazione: some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
+            VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
                 Text("Oggi").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
                 Maiuscoletto(testo: Date().formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "it_IT"))))
             }
@@ -118,7 +120,9 @@ struct OggiView: View {
                     Text("Registra").font(.titolo(Carta.Testo.l))
                     Text("Per le riunioni di persona").font(.lettura(Carta.Testo.s)).opacity(0.8)
                 }
-                .padding(.vertical, Carta.Spazio.s4)
+                // Il disegno ha gia' aria sua in alto: senza questo il contenuto sembra calato.
+                .padding(.top, Carta.Spazio.s2)
+                .padding(.bottom, Carta.Spazio.s4)
                 .frame(maxWidth: .infinity, minHeight: 120)
             }
             .buttonStyle(StileRegistra())
@@ -131,12 +135,14 @@ struct OggiView: View {
             if !coordinator.unrecoveredDictations.isEmpty {
                 NavigationLink { UnrecoveredDictationsView() } label: {
                     HStack(spacing: Carta.Spazio.s2) {
-                        DisegnoView(nome: "attenzione").frame(width: 16, height: 16)
+                        DisegnoView(nome: "attenzione").frame(width: iconaAvviso, height: iconaAvviso)
                         let n = coordinator.unrecoveredDictations.count
                         Text(n == 1 ? "1 registrazione da trascrivere" : "\(n) registrazioni da trascrivere")
                     }
                     .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.inchiostro)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                    // Tocco a 44 pt senza aggiungere vuoto alla pagina.
+                    .padding(.vertical, -Carta.Spazio.s3)
                 }
             }
         }
@@ -161,8 +167,11 @@ struct OggiView: View {
                         .frame(minHeight: 44).contentShape(Rectangle())
                         // Il tocco resta a 44 pt, ma l'etichetta sta vicina alle sue schede come negli elenchi.
                         .padding(.vertical, -Carta.Spazio.s3)
+                        // La freccia nella stessa colonna delle frecce dentro le schede.
+                        .padding(.trailing, Carta.Spazio.s4)
                 }
             }
+            .padding(.bottom, Carta.Spazio.s1)
             VStack(spacing: Carta.Spazio.s2) { contenuto() }
         }
     }
@@ -221,13 +230,15 @@ struct RegistrandoView: View {
                         progresso: secondi.truncatingRemainder(dividingBy: Self.giro) / Self.giro)
                 .frame(width: 200, height: 200)
                 .foregroundStyle(Carta.accento)
+                // Il sentiero occupa solo la fascia centrale del quadrato: senza, sembra staccato dal tempo.
+                .padding(.vertical, coordinator.activeMode == .dictation ? 0 : -Carta.Spazio.s8)
             VStack(spacing: Carta.Spazio.s3) {
                 Text(Quando.cronometro(secondi))
                     .font(.mono(60)).monospacedDigit().foregroundStyle(Carta.inchiostro)
                 Maiuscoletto(testo: stato)
+                Onda(livelli: onda).frame(height: 28).accessibilityHidden(true)
             }
             .accessibilityElement(children: .combine)
-            Onda(livelli: onda).frame(height: 28).accessibilityHidden(true)
             Spacer()
             Button {
                 Task { await coordinator.toggleMeeting() }
@@ -237,7 +248,7 @@ struct RegistrandoView: View {
             .buttonStyle(StileFerma())
             .disabled(coordinator.state == .transcribing)
             .padding(.horizontal, Carta.Spazio.s5)
-            .padding(.bottom, Carta.Spazio.s10)
+            .padding(.bottom, Carta.Spazio.s8)
         }
         .frame(maxWidth: .infinity)
         .suCarta()
@@ -316,6 +327,8 @@ struct RigaRiunione: View {
                     .font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 Text(record.text).font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.testo).lineLimit(1)
             }
+            // Dentro un NavigationLink il testo su piu' righe verrebbe centrato.
+            .multilineTextAlignment(.leading)
             Spacer()
             Text("→").font(.mono(Carta.Testo.base)).foregroundStyle(Carta.noteTesto).accessibilityHidden(true)
         }
@@ -325,15 +338,22 @@ struct RigaRiunione: View {
 
 struct RigaDettatura: View {
     let record: TranscriptRecord
+    @Environment(\.dynamicTypeSize) private var testo
     var body: some View {
-        HStack(spacing: Carta.Spazio.s3) {
+        // Col testo grandissimo Copia va sotto: accanto lascerebbe al testo meta' della riga.
+        let disposizione = testo.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Carta.Spazio.s3))
+            : AnyLayout(HStackLayout(spacing: Carta.Spazio.s3))
+        disposizione {
             VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
-                Text(record.text).font(.lettura(Carta.Testo.base)).foregroundStyle(Carta.inchiostro).lineLimit(3)
+                Text(record.text).font(.lettura(Carta.Testo.base)).foregroundStyle(Carta.inchiostro)
+                    .lineLimit(testo.isAccessibilitySize ? 6 : 3)
                 Text(Quando.ora(record.createdAt)).font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
             }
             Spacer(minLength: 0)
             PulsanteCopia(testo: record.text)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .scheda()
     }
 }

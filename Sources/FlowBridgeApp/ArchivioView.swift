@@ -19,13 +19,14 @@ private struct Elenco<Riga: View>: View {
     let vuoto: String
     let entries: [TranscriptHistoryStore.Entry]
     @ViewBuilder let riga: (TranscriptRecord) -> Riga
+    @ScaledMetric(relativeTo: .largeTitle) private var icona: CGFloat = 32
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
                 HStack(spacing: Carta.Spazio.s3) {
                     if let disegno {
-                        DisegnoView(nome: disegno).frame(width: 32, height: 32).foregroundStyle(Carta.accento)
+                        DisegnoView(nome: disegno).frame(width: icona, height: icona).foregroundStyle(Carta.accento)
                     }
                     Text(titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
                 }
@@ -130,7 +131,13 @@ struct RiunioneView: View {
         }
         .suCarta()
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if turni.isEmpty { turni = Voci.turni(record.text) } }
+        .onAppear {
+            if turni.isEmpty { turni = Voci.turni(record.text) }
+            #if DEBUG
+            // Nel simulatore: la tastiera si apre da sola, per fotografarla.
+            if ProcessInfo.processInfo.environment["FLOWBRIDGE_FUOCO"] != nil { fuoco = 0 }
+            #endif
+        }
         .onChange(of: fuoco) { vecchio, nuovo in
             if let vecchio { salva(vecchio) }
             if let nuovo { prima = turni[nuovo].testo }

@@ -12,10 +12,12 @@ struct UnrecoveredDictationsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Carta.Spazio.s4) {
-                Text("Da trascrivere").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
-                Text("Queste registrazioni si sono interrotte e non sono state trascritte. L'audio è solo su questo iPhone e resta qui finché non lo trascrivi o lo elimini.")
-                    .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+            VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
+                VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
+                    Text("Da trascrivere").font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
+                    Text("Queste registrazioni si sono interrotte e non sono state trascritte. L'audio è solo su questo iPhone e resta qui finché non lo trascrivi o lo elimini.")
+                        .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                }
                 if coordinator.unrecoveredDictations.isEmpty {
                     Vuoto(frase: "Non c'è niente da recuperare.")
                 }

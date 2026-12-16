@@ -43,10 +43,11 @@ struct OnboardingView: View {
             .padding(.top, Carta.Spazio.s8)
             Spacer()
             DisegnoView(nome: disegno).frame(width: 160, height: 160).foregroundStyle(Carta.accento)
-            Text(titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
-                .multilineTextAlignment(.center)
-            Text(testo).font(.lettura(Carta.Testo.base)).foregroundStyle(Carta.testo)
-                .multilineTextAlignment(.center)
+            VStack(spacing: Carta.Spazio.s3) {
+                Text(titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
+                Text(testo).font(.lettura(Carta.Testo.base)).foregroundStyle(Carta.testo)
+            }
+            .multilineTextAlignment(.center)
             Spacer()
             VStack(spacing: Carta.Spazio.s2) {
                 Button {

@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(FlowBridgeConstants.testoMentreParliKey, store: UserDefaults(suiteName: FlowBridgeConstants.appGroupIdentifier))
     private var testoMentreParli = true
     @AppStorage(FlowBridgeCoordinator.tempiKey) private var tempi = ""
+    @ScaledMetric(relativeTo: .footnote) private var iconaAvviso: CGFloat = 16
 
     var body: some View {
         ScrollView {
@@ -16,8 +17,9 @@ struct SettingsView: View {
                 if !coordinator.unrecoveredDictations.isEmpty {
                     NavigationLink { UnrecoveredDictationsView() } label: {
                         HStack {
-                            DisegnoView(nome: "attenzione").frame(width: 18, height: 18)
+                            DisegnoView(nome: "attenzione").frame(width: iconaAvviso, height: iconaAvviso)
                             Text("Registrazioni da trascrivere").font(.titolo(Carta.Testo.base))
+                                .multilineTextAlignment(.leading)
                             Spacer()
                             Text("\(coordinator.unrecoveredDictations.count)").font(.mono(Carta.Testo.s))
                         }
@@ -50,12 +52,14 @@ struct SettingsView: View {
                 }
                 // Le chiavi stanno in fondo: si incollano una volta e non si guardano piu'.
                 gruppo("Avanzate") {
-                    CampoChiave(titolo: "Chiave della dettatura", fornitore: "AssemblyAI, server in UE", chiave: .dictation)
-                    CampoChiave(titolo: "Chiave delle riunioni", fornitore: "ElevenLabs Scribe v3", chiave: .meetings)
-                    CampoChiave(titolo: "Indirizzo dell'archivio", fornitore: "Il server condiviso con il Mac",
-                                chiave: .archivioIndirizzo)
-                    CampoChiave(titolo: "Gettone dell'archivio", fornitore: "Con l'archivio le riunioni le trascrive il Mac",
-                                chiave: .archivio)
+                    VStack(alignment: .leading, spacing: Carta.Spazio.s6) {
+                        CampoChiave(titolo: "Chiave della dettatura", fornitore: "AssemblyAI, server in UE", chiave: .dictation)
+                        CampoChiave(titolo: "Chiave delle riunioni", fornitore: "ElevenLabs Scribe v3", chiave: .meetings)
+                        CampoChiave(titolo: "Indirizzo dell'archivio", fornitore: "Il server condiviso con il Mac",
+                                    chiave: .archivioIndirizzo)
+                        CampoChiave(titolo: "Gettone dell'archivio", fornitore: "Con l'archivio le riunioni le trascrive il Mac",
+                                    chiave: .archivio)
+                    }
                     Text("Le chiavi restano nel portachiavi di questo iPhone.")
                         .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
@@ -119,7 +123,7 @@ private struct GruppoCalendario: View {
                     Text("Le riunioni con un link di videochiamata le registra il Mac.")
                         .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
-                Rectangle().fill(Carta.lineaMorbida).frame(height: 1)
+                Rectangle().fill(Carta.linea).frame(height: 1)
                 VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
                     Toggle(isOn: $nomi) {
                         Text("Usa le riunioni di oggi per scrivere bene i nomi").font(.lettura(Carta.Testo.base))
@@ -163,7 +167,7 @@ private struct CampoChiave: View {
                 .autocorrectionDisabled()
                 .padding(Carta.Spazio.s3)
                 .frame(minHeight: 44)
-                .background(Carta.luce, in: RoundedRectangle(cornerRadius: Carta.Raggio.m))
+                .background(Carta.carta, in: RoundedRectangle(cornerRadius: Carta.Raggio.m))
                 .overlay { RoundedRectangle(cornerRadius: Carta.Raggio.m).strokeBorder(Carta.linea, lineWidth: 1) }
                 // Anche il bordo del campo lo apre, non solo il testo.
                 .contentShape(Rectangle())

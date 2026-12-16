@@ -53,7 +53,8 @@ struct StilePillola: ButtonStyle {
             .foregroundStyle(colore)
             .padding(.horizontal, Carta.Spazio.s4)
             .frame(minHeight: 44)
-            .background(Carta.luce, in: Capsule())
+            // Il fondo della carta, non quello della scheda: dentro una scheda al buio la pillola sparirebbe.
+            .background(Carta.carta, in: Capsule())
             .overlay { Capsule().strokeBorder(Carta.linea, lineWidth: 1) }
             .contentShape(Capsule())
             .opacity(Carta.opacita(premuto: configuration.isPressed, attivo: attivo))
@@ -99,7 +100,7 @@ struct PulsanteCopia: View {
                 withAnimation(Carta.Moto.veloce) { fatto = false }
             }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: Carta.Spazio.s1) {
                 if fatto { DisegnoView(nome: "spunta").frame(width: 14, height: 14) }
                 Text(fatto ? "Copiato" : "Copia")
             }

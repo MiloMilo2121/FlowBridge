@@ -191,7 +191,7 @@ final class Tastiera: UIView {
         let tasto = compatta ? altezzaTastoOrizzontale : altezzaTasto
         let tra = compatta ? spazioRigheOrizzontale : spazioRighe
         let alta = compatta ? altezzaBarraOrizzontale : altezzaBarra
-        barra.frame = CGRect(x: 12, y: 0, width: bounds.width - 24, height: alta)
+        barra.frame = CGRect(x: margineLati, y: 0, width: bounds.width - 2 * margineLati, height: alta)
         let larghezza = bounds.width - 2 * margineLati
         let lettera = (larghezza - 9 * spazioTasti) / 10
         var i = 0
