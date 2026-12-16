@@ -1,3 +1,5 @@
+// Solo sulle piattaforme Apple: la CI compila il pacchetto condiviso anche su Linux, senza Security.
+#if canImport(Security)
 import Foundation
 import Security
 
@@ -75,3 +77,4 @@ public enum KeychainStore {
         ]
     }
 }
+#endif

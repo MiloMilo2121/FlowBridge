@@ -1,3 +1,5 @@
+// Solo sulle piattaforme Apple: la CI compila il pacchetto condiviso anche su Linux, senza AVFoundation.
+#if canImport(AVFoundation)
 import XCTest
 @testable import FlowBridgeShared
 
@@ -11,3 +13,4 @@ final class AACEncoderTests: XCTestCase {
         XCTAssertEqual(audio.first, 0xFF, "ogni pezzo comincia con l'intestazione ADTS")
     }
 }
+#endif
