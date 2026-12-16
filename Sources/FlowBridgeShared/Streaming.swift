@@ -1,3 +1,5 @@
+// Solo sulle piattaforme Apple: la CI compila il pacchetto condiviso anche su Linux, senza AVFoundation.
+#if canImport(AVFoundation)
 @preconcurrency import AVFoundation
 import Foundation
 
@@ -333,3 +335,4 @@ public enum Evento: Equatable {
         }
     }
 }
+#endif

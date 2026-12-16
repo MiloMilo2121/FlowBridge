@@ -1,3 +1,5 @@
+// Solo sulle piattaforme Apple: la CI compila il pacchetto condiviso anche su Linux, senza AVFoundation.
+#if canImport(AVFoundation)
 import AVFoundation
 
 /// Encodes mono float samples to AAC-LC and returns ADTS frames ready to be
@@ -89,3 +91,4 @@ public actor AACEncoder {
         return data
     }
 }
+#endif
