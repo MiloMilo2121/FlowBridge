@@ -1,5 +1,7 @@
 # FlowBridge
 
+<p align="center"><img src="docs/demo.gif" alt="FlowBridge: registra una riunione, il testo arriva da solo, detta col tasto Azione o dalla tastiera" width="720"></p>
+
 FlowBridge is the team's iPhone recorder. Dictation and meetings (up to 2 hours) are recorded on the
 phone into a crash-safe AAC file (64 kbps, ~29 MB per hour), uploaded for transcription when you stop, and the text lands on the
 clipboard. A keyboard extension inserts the latest transcript where you type.

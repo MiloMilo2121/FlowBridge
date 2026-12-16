@@ -134,8 +134,28 @@ final class FlowBridgeCoordinator: ObservableObject {
         if let secondi = ProcessInfo.processInfo.environment[Self.autoprovaVariabile].flatMap(Double.init) {
             await autoprova(secondi)
         }
+        if ProcessInfo.processInfo.environment["FLOWBRIDGE_SCHERMATA"] == "registrando" { registrazioneFinta() }
         #endif
     }
+
+    #if DEBUG
+    /// Per le foto e il video nel simulatore: la schermata di registrazione si muove senza aprire il
+    /// microfono del Mac. Nessun audio, nessun file: solo lo stato e un'onda calcolata.
+    private func registrazioneFinta() {
+        let inizio = Date().addingTimeInterval(-12 * 60 - 34)
+        activeMode = .meeting
+        state = .recording(startedAt: inizio)
+        startElapsedTimer(from: inizio)
+        Task { @MainActor [weak self] in
+            var t = 0.0
+            while let self, self.activeMode != nil {
+                t += 0.1
+                self.microphoneLevel = Float(0.08 + 0.18 * abs(sin(t * 2.3) * cos(t * 0.7)))
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+    #endif
 
     #if DEBUG
     private static let autoprovaVariabile = "FLOWBRIDGE_AUTOPROVA"
