@@ -64,6 +64,8 @@ public enum FlowBridgeConstants {
     public static let dettaturaTastieraMassimaSecondi: TimeInterval = 10 * 60
     /// L'app chiede alla tastiera di fermare la sua dettatura (il tasto Azione premuto per fermare).
     public static let fermaTastieraDarwinName = "com.marcomilanello.flowbridge.fermaTastiera"
+    /// La tastiera ha ricevuto lo stop: qui scrive la sua sessione. Se tace, iOS l'ha chiusa a meta'.
+    public static let tastieraFermataKey = "tastieraFermata"
 
     public static let safetyBufferDirectoryName = "SafetyBuffer"
     /// AAC bitrate: transparent for speech, ~29 MB per hour.

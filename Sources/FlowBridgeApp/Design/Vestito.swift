@@ -42,22 +42,28 @@ struct Maiuscoletto: View {
     }
 }
 
-/// Il pulsante a pillola con bordo («Copia», «Condividi»).
+/// Il pulsante a pillola con bordo («Copia», «Condividi»); in rosso per «Elimina».
 struct StilePillola: ButtonStyle {
+    var colore: Color = Carta.inchiostro
+    @Environment(\.isEnabled) private var attivo
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.titolo(Carta.Testo.s))
-            .foregroundStyle(Carta.inchiostro)
+            .foregroundStyle(colore)
             .padding(.horizontal, Carta.Spazio.s4)
             .frame(minHeight: 44)
-            .background(configuration.isPressed ? Carta.carta3 : Carta.luce, in: Capsule())
+            .background(Carta.luce, in: Capsule())
             .overlay { Capsule().strokeBorder(Carta.linea, lineWidth: 1) }
             .contentShape(Capsule())
+            .opacity(Carta.opacita(premuto: configuration.isPressed, attivo: attivo))
     }
 }
 
 /// Il pulsante pieno, l'azione principale.
 struct StilePieno: ButtonStyle {
+    @Environment(\.isEnabled) private var attivo
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.titolo(Carta.Testo.base))
@@ -66,6 +72,7 @@ struct StilePieno: ButtonStyle {
             .frame(minHeight: 48)
             .background(configuration.isPressed ? Carta.accentoPremuto : Carta.accento, in: Capsule())
             .ombra(Carta.ombraPulsante)
+            .opacity(attivo ? 1 : Carta.spento)
     }
 }
 
@@ -113,6 +120,13 @@ struct Vuoto: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Carta.Spazio.s8)
     }
+}
+
+extension Carta {
+    /// Un pulsante che non risponde si vede: senza, «Ferma» mentre trascrive sembra rotto.
+    static let spento: Double = 0.4
+    /// Premuto la pillola si schiarisce: in scuro carta3 e luce coincidono e non si vedrebbe niente.
+    static func opacita(premuto: Bool, attivo: Bool) -> Double { attivo ? (premuto ? 0.6 : 1) : spento }
 }
 
 enum Quando {

@@ -99,6 +99,7 @@ final class FlowBridgeCoordinator: ObservableObject {
         guard !(await transcriber.riprendi()) else { return }
         // Non si riparte: si chiude con quello che c'e', invece di mostrare «Registro» a microfono spento.
         await stopRecordingAndTranscribe()
+        if case .failed = state { return }
         statusMessage = "La registrazione si è fermata per un'interruzione: la parte fatta è salva"
     }
 
@@ -138,6 +139,8 @@ final class FlowBridgeCoordinator: ObservableObject {
 
     #if DEBUG
     private static let autoprovaVariabile = "FLOWBRIDGE_AUTOPROVA"
+    /// Quanto si aspetta la tastiera che conferma lo stop (il Darwin arriva in pochi millisecondi).
+    private static let attesaTastiera: Duration = .seconds(1)
 
     /// Una dettatura fatta da sola e raccontata sulla console: lanciata dal Mac con
     /// `devicectl ... --console -e '{"FLOWBRIDGE_AUTOPROVA":"8"}'`, prova microfono, motore e
@@ -255,7 +258,11 @@ final class FlowBridgeCoordinator: ObservableObject {
            (try? SharedContainer.userDefaults())?.string(forKey: FlowBridgeConstants.ultimaDettaturaTastieraKey)
                == ultima.sessionID.uuidString {
             DarwinNotifier.post(FlowBridgeConstants.fermaTastieraDarwinName)
-            return
+            try? await Task.sleep(for: Self.attesaTastiera)
+            if (try? SharedContainer.userDefaults())?.string(forKey: FlowBridgeConstants.tastieraFermataKey)
+                == ultima.sessionID.uuidString { return }
+            // Nessuna risposta: iOS ha chiuso la tastiera a meta'. Si chiude la sua istantanea e si detta da qui.
+            (try? LiveTranscriptStore())?.writeFinal(sessionID: ultima.sessionID, text: "")
         }
         guard MicrophonePermission.isGranted else {
             throw FlowBridgeError.microphonePermissionDenied

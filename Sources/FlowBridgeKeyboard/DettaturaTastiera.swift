@@ -101,6 +101,7 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
     func ferma() {
         guard !fermando else { return }
         fermando = true
+        (try? SharedContainer.userDefaults())?.set(sessione.uuidString, forKey: FlowBridgeConstants.tastieraFermataKey)
         if aperto { chiediFine() }
     }
 
@@ -202,7 +203,7 @@ final class DettaturaTastiera: NSObject, WKUIDelegate, WKScriptMessageHandler {
                 }
                 if mia {
                     istantanee.writeError(sessionID: sessione, sequence: Int.max,
-                                          message: "Dettatura non riuscita (\(errore)): \(Self.testoRete)")
+                                          message: "Dettatura non riuscita (\(errore))" + (sicurezza == nil ? "" : ": \(Self.testoRete)"))
                 }
             } else if testo.isEmpty {
                 // Niente parole: niente da tenere.

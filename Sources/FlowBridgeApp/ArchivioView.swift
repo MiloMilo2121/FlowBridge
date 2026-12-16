@@ -40,9 +40,10 @@ private struct Elenco<Riga: View>: View {
             .padding(Carta.Spazio.s5)
         }
         .suCarta()
-        // Il titolo serve solo al «←» della schermata dopo: a schermo c'e' gia' quello grande.
+        // Il titolo serve solo al menu del «←»: a schermo c'e' gia' quello grande, e la barra non lo ripete.
         .navigationTitle(titolo)
-        .toolbar { ToolbarItem(placement: .principal) { EmptyView() } }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
     }
 }
 
@@ -85,15 +86,20 @@ struct RiunioneView: View {
                     Text(record.titolo).font(.titolo(Carta.Testo.l)).foregroundStyle(Carta.inchiostro)
                     Maiuscoletto(testo: "\(Quando.giorno(record.createdAt)) · \(Quando.ora(record.createdAt)) · \(Quando.durata(record.audioDuration))")
                 }
-                HStack(spacing: Carta.Spazio.s2) {
-                    PulsanteCopia(testo: testo, pieno: true)
-                    ShareLink(item: testo) { Text("Condividi").frame(maxWidth: .infinity) }
-                        .buttonStyle(StilePillola())
+                VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
+                    HStack(spacing: Carta.Spazio.s2) {
+                        PulsanteCopia(testo: testo, pieno: true)
+                        // 48 come Copia pieno: due pulsanti affiancati della stessa altezza.
+                        ShareLink(item: testo) { Text("Condividi").frame(maxWidth: .infinity, minHeight: 48) }
+                            .buttonStyle(StilePillola())
+                    }
+                    Text("Tocca il testo per correggerlo: le parole cambiate si imparano.")
+                        .font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 }
                 ForEach(turni.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
                         if let voce = turni[i].voce { Maiuscoletto(testo: voce, colore: Carta.sabbiaTesto) }
-                        TextField("", text: $turni[i].testo, axis: .vertical)
+                        TextField("Testo", text: $turni[i].testo, axis: .vertical)
                             .font(.lettura(Carta.Testo.base))
                             .lineSpacing(Carta.Testo.base * (Carta.Testo.interlinea - 1))
                             .foregroundStyle(Carta.inchiostro)

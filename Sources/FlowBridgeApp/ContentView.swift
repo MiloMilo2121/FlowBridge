@@ -10,7 +10,9 @@ struct ContentView: View {
     @State private var entries: [TranscriptHistoryStore.Entry] = []
 
     var body: some View {
-        NavigationStack { OggiView(entries: entries) }
+        NavigationStack(path: $percorso) {
+            OggiView(entries: entries).navigationDestination(for: String.self, destination: schermata)
+        }
             .tint(Carta.accento)
             .task(id: coordinator.historyRevision) {
                 entries = await coordinator.history?.all() ?? []
@@ -19,6 +21,25 @@ struct ContentView: View {
             .fullScreenCover(isPresented: .constant(coordinator.activeMode != nil)) {
                 RegistrandoView().environmentObject(coordinator)
             }
+    }
+
+    // Solo per il simulatore (schermate del design e del video): apre una schermata come se la si fosse
+    // toccata dalla Home. `SIMCTL_CHILD_FLOWBRIDGE_SCHERMATA=impostazioni xcrun simctl launch ...`
+    #if DEBUG
+    @State private var percorso = ProcessInfo.processInfo.environment["FLOWBRIDGE_SCHERMATA"].map { [$0] } ?? []
+    #else
+    @State private var percorso: [String] = []
+    #endif
+
+    @ViewBuilder private func schermata(_ nome: String) -> some View {
+        switch nome {
+        case "impostazioni": SettingsView()
+        case "dettature": DettatureView(entries: entries.filter { !$0.record.isMeeting })
+        case "riunioni": RiunioniView(entries: entries.filter(\.record.isMeeting))
+        case "riunione": if let r = entries.first(where: \.record.isMeeting)?.record { RiunioneView(record: r) }
+        case "registrando": RegistrandoView()
+        default: OnboardingView {}
+        }
     }
 }
 
@@ -40,7 +61,7 @@ struct OggiView: View {
                 intestazione
                 registra
                 if let prossima { ProssimaRiunione(evento: prossima) }
-                sezione("Riunioni di oggi", tutte: "Riunioni · \(riunioni.count)") {
+                sezione("Riunioni di oggi", tutte: "Tutte · \(riunioni.count)") {
                     RiunioniView(entries: riunioni)
                 } contenuto: {
                     ForEach(coordinator.riunioniInAttesa) { RigaInAttesa(riunione: $0) }
@@ -131,13 +152,15 @@ struct OggiView: View {
         @ViewBuilder elenco: () -> Elenco,
         @ViewBuilder contenuto: () -> Contenuto
     ) -> some View {
-        VStack(alignment: .leading, spacing: Carta.Spazio.s3) {
+        VStack(alignment: .leading, spacing: Carta.Spazio.s2) {
             HStack {
                 Maiuscoletto(testo: titolo)
                 Spacer()
                 NavigationLink(destination: elenco()) {
                     Text("\(tutte) →").font(.mono(Carta.Testo.etichetta)).foregroundStyle(Carta.inchiostro)
                         .frame(minHeight: 44).contentShape(Rectangle())
+                        // Il tocco resta a 44 pt, ma l'etichetta sta vicina alle sue schede come negli elenchi.
+                        .padding(.vertical, -Carta.Spazio.s3)
                 }
             }
             VStack(spacing: Carta.Spazio.s2) { contenuto() }
@@ -169,12 +192,15 @@ private struct ProssimaRiunione: View {
 
 /// «Registra»: il blocco pieno in cima alla Home.
 private struct StileRegistra: ButtonStyle {
+    @Environment(\.isEnabled) private var attivo
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(Carta.suAccento)
             .background(configuration.isPressed ? Carta.accentoPremuto : Carta.accento,
                         in: RoundedRectangle(cornerRadius: Carta.Raggio.l, style: .continuous))
             .ombra(Carta.ombraPulsante)
+            .opacity(attivo ? 1 : Carta.spento)
     }
 }
 
@@ -210,7 +236,7 @@ struct RegistrandoView: View {
             }
             .buttonStyle(StileFerma())
             .disabled(coordinator.state == .transcribing)
-            .padding(.horizontal, Carta.Spazio.s6)
+            .padding(.horizontal, Carta.Spazio.s5)
             .padding(.bottom, Carta.Spazio.s10)
         }
         .frame(maxWidth: .infinity)
@@ -246,12 +272,15 @@ private struct Onda: View {
 
 /// «Ferma»: l'unico rosso dell'app.
 private struct StileFerma: ButtonStyle {
+    @Environment(\.isEnabled) private var attivo
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.titolo(Carta.Testo.m))
             .foregroundStyle(.white)
             .frame(minHeight: 56)
             .background(Carta.errore.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+            .opacity(attivo ? 1 : Carta.spento)
     }
 }
 
@@ -282,13 +311,13 @@ struct RigaRiunione: View {
     var body: some View {
         HStack(spacing: Carta.Spazio.s3) {
             VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
-                Text(record.titolo).font(.titolo(Carta.Testo.base)).foregroundStyle(Carta.inchiostro)
-                Text(Quando.durata(record.audioDuration)).font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
+                Text(record.titolo).font(.titolo(Carta.Testo.base)).foregroundStyle(Carta.inchiostro).lineLimit(2)
+                Text("\(Quando.ora(record.createdAt)) · \(Quando.durata(record.audioDuration))")
+                    .font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
                 Text(record.text).font(.lettura(Carta.Testo.s)).foregroundStyle(Carta.testo).lineLimit(1)
             }
             Spacer()
-            DisegnoView(nome: "spunta").frame(width: 18, height: 18).foregroundStyle(Carta.accento)
-                .accessibilityLabel("Pronta")
+            Text("→").font(.mono(Carta.Testo.base)).foregroundStyle(Carta.noteTesto).accessibilityHidden(true)
         }
         .scheda()
     }
@@ -297,7 +326,7 @@ struct RigaRiunione: View {
 struct RigaDettatura: View {
     let record: TranscriptRecord
     var body: some View {
-        HStack(alignment: .top, spacing: Carta.Spazio.s3) {
+        HStack(spacing: Carta.Spazio.s3) {
             VStack(alignment: .leading, spacing: Carta.Spazio.s1) {
                 Text(record.text).font(.lettura(Carta.Testo.base)).foregroundStyle(Carta.inchiostro).lineLimit(3)
                 Text(Quando.ora(record.createdAt)).font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)

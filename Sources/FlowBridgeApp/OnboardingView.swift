@@ -33,15 +33,13 @@ struct OnboardingView: View {
     private func passo(_ indice: Int, disegno: String, titolo: String, testo: String, azione: String,
                        saltabile: Bool = true, consenti: @escaping () async -> Void) -> some View {
         VStack(spacing: Carta.Spazio.s6) {
-            VStack(spacing: Carta.Spazio.s2) {
-                Maiuscoletto(testo: "\(indice + 1) di \(Self.passi)")
-                HStack(spacing: Carta.Spazio.s2) {
-                    ForEach(0..<Self.passi, id: \.self) { n in
-                        Circle().fill(n == indice ? Carta.accento : Carta.linea).frame(width: 7, height: 7)
-                    }
+            HStack(spacing: Carta.Spazio.s2) {
+                ForEach(0..<Self.passi, id: \.self) { n in
+                    Circle().fill(n == indice ? Carta.accento : Carta.lineaForte).frame(width: 7, height: 7)
                 }
-                .accessibilityHidden(true)
             }
+            .accessibilityElement()
+            .accessibilityLabel("Passo \(indice + 1) di \(Self.passi)")
             .padding(.top, Carta.Spazio.s8)
             Spacer()
             DisegnoView(nome: disegno).frame(width: 160, height: 160).foregroundStyle(Carta.accento)
@@ -66,7 +64,7 @@ struct OnboardingView: View {
             }
             .padding(.bottom, Carta.Spazio.s8)
         }
-        .padding(.horizontal, Carta.Spazio.s6)
+        .padding(.horizontal, Carta.Spazio.s5)
         .tag(indice)
     }
 

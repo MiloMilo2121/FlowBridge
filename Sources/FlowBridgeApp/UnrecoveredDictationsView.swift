@@ -54,19 +54,27 @@ struct UnrecoveredDictationsView: View {
                 Text(Quando.durata(recording.duration)).font(.mono(Carta.Testo.s)).foregroundStyle(Carta.noteTesto)
             }
             .accessibilityElement(children: .combine)
-            HStack(spacing: Carta.Spazio.s2) {
-                Button(isTranscribing ? "Trascrivo…" : "Trascrivi") { transcribe(recording) }
-                    .buttonStyle(StilePillola())
-                    .disabled(inFlight != nil)
-                    .accessibilityHint("Trascrive l'audio salvato e copia il testo")
-                ShareLink(item: recording.url) { Text("Esporta") }.buttonStyle(StilePillola())
-                Button("Elimina", role: .destructive) { pendingDiscard = recording }
-                    .buttonStyle(StilePillola())
-                    .disabled(isTranscribing)
+            // Col testo grande i tre pulsanti non stanno in riga: vanno uno sotto l'altro.
+            ViewThatFits {
+                HStack(spacing: Carta.Spazio.s2) { azioni(per: recording, isTranscribing: isTranscribing) }
+                VStack(alignment: .leading, spacing: Carta.Spazio.s2) { azioni(per: recording, isTranscribing: isTranscribing) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .scheda()
+    }
+
+    @ViewBuilder
+    private func azioni(per recording: AudioSafetyBuffer.PendingRecording, isTranscribing: Bool) -> some View {
+        Button(isTranscribing ? "Trascrivo…" : "Trascrivi") { transcribe(recording) }
+            .buttonStyle(StilePillola())
+            .disabled(inFlight != nil)
+            .accessibilityHint("Trascrive l'audio salvato e copia il testo")
+        ShareLink(item: recording.url) { Text("Esporta") }.buttonStyle(StilePillola())
+        // Rosso: cancella l'unica copia dell'audio.
+        Button("Elimina", role: .destructive) { pendingDiscard = recording }
+            .buttonStyle(StilePillola(colore: Carta.errore))
+            .disabled(isTranscribing)
     }
 
     private func transcribe(_ recording: AudioSafetyBuffer.PendingRecording) {
