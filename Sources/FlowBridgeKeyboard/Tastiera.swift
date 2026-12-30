@@ -25,6 +25,8 @@ private let attesaCursore: TimeInterval = 0.35
 /// Oltre questo tempo la nuvoletta e' «tenuta»: lasciandola la dettatura si ferma.
 private let attesaTieni: TimeInterval = 0.35
 private let passoCursore: CGFloat = 9
+/// Prima di cosi' il dito che esce dal tasto sta solo battendo in fretta: la lettera resta quella toccata.
+private let attesaScivolo: TimeInterval = 0.2
 private let doppioTocco: TimeInterval = 0.3
 private let attesaCancella: TimeInterval = 0.5
 private let ritmoCancella: TimeInterval = 0.1
@@ -307,30 +309,25 @@ final class Tastiera: UIView {
         init(indice: Int, x: CGFloat) { self.indice = indice; ultimoX = x }
     }
 
-    /// Il tasto sotto il dito: la riga dalla y, poi il tasto più vicino in x, così anche gli spazi
-    /// fra i tasti contano.
+    /// Il tasto sotto il dito: la riga più vicina, poi il tasto più vicino nella riga, così anche gli
+    /// spazi fra i tasti contano.
     private func indice(a punto: CGPoint) -> Int? {
-        guard let primo = tasti.first?.vista.frame, let ultimo = tasti.last?.vista.frame,
-              punto.y >= primo.minY - margineSopra else { return nil }
-        let y = min(max(punto.y, primo.midY), ultimo.midY)
-        let riga = tasti.indices.filter {
-            let f = tasti[$0].vista.frame
-            return y >= f.minY - spazioRighe / 2 - 1 && y <= f.maxY + spazioRighe / 2 + 1
+        guard let primo = tasti.first?.vista.frame, punto.y >= primo.minY - margineSopra else { return nil }
+        func distanza(_ i: Int) -> (CGFloat, CGFloat) {
+            let f = tasti[i].vista.frame
+            return (max(f.minY - punto.y, punto.y - f.maxY, 0), max(f.minX - punto.x, punto.x - f.maxX, 0))
         }
-        return riga.min {
-            distanza(punto.x, tasti[$0].vista.frame) < distanza(punto.x, tasti[$1].vista.frame)
-        }
-    }
-
-    private func distanza(_ x: CGFloat, _ f: CGRect) -> CGFloat {
-        x < f.minX ? f.minX - x : x > f.maxX ? x - f.maxX : 0
+        return tasti.indices.min { distanza($0) < distanza($1) }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
-            // Due pollici veloci: la lettera premuta prima si scrive appena arriva la seconda.
+            // Due pollici veloci: il tasto premuto prima si scrive appena arriva il secondo, spazio compreso.
             for (altro, p) in pressioni where p.varianti == nil && !p.cursore {
-                if case .carattere = tasti[p.indice].azione { concludi(altro, scrivi: true) }
+                switch tasti[p.indice].azione {
+                case .carattere, .spazio: concludi(altro, scrivi: true)
+                default: break
+                }
             }
             guard let i = indice(a: touch.location(in: self)) else { continue }
             let p = Pressione(indice: i, x: touch.location(in: self).x)
@@ -380,16 +377,17 @@ final class Tastiera: UIView {
                 p.scelta = scelte.indice(a: convert(punto, to: scelte), totale: elenco.count)
                 scelte.evidenzia(p.scelta)
             } else if tasti[p.indice].azione == .spazio {
-                if !p.cursore, abs(punto.x - p.ultimoX) > passoCursore { entraCursore(touch) }
+                // Il cursore parte solo tenendo premuto: un pollice che striscia sta scrivendo uno spazio.
                 guard p.cursore else { continue }
                 let passi = Int((punto.x - p.ultimoX) / passoCursore)
                 if passi != 0 {
                     comandi?.sposta(passi)
                     p.ultimoX += CGFloat(passi) * passoCursore
                 }
-            } else if case .carattere = tasti[p.indice].azione, let i = indice(a: punto), i != p.indice,
-                      case .carattere(let c) = tasti[i].azione {
-                // Si può scivolare su un'altra lettera prima di alzare il dito, come su iOS.
+            } else if case .carattere = tasti[p.indice].azione,
+                      Date().timeIntervalSince(p.inizio) >= attesaScivolo,
+                      let i = indice(a: punto), i != p.indice, case .carattere(let c) = tasti[i].azione {
+                // Tenendo il dito giù si può scivolare su un'altra lettera, come su iOS.
                 tasti[p.indice].vista.premuto = false
                 p.attesa?.invalidate()
                 p.indice = i
